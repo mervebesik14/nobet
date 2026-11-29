@@ -106,6 +106,8 @@ class PersonalRoster {
                     ? '${name(id)} (24)'
                     : name(id),
               if (a.tech16bId case final id?) '${name(id)} (16B)',
+              for (final id in a.extraTechIds)
+                a.is16a(id) ? '${name(id)} (16A)' : name(id),
             ],
             isWeekend: weekendDays.contains(d),
           ),

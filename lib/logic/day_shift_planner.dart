@@ -200,8 +200,27 @@ class DayShiftPlanner {
         : settings.dailyRequiredHours;
   }
 
-  /// Elle yazılan 7A'lar ([MonthPlan.techDayShifts]): kişi → günler. Mesai
-  /// günü olmayan ya da o gün 24 / 16B nöbetinde olunan günler atlanır.
+  /// Elle yazılan 7A'nın saati: mesai gününde günün mesai saati, hafta
+  /// sonu ya da tam gün tatilde günlük mesai saati.
+  static double dayShiftHours({
+    required int year,
+    required int month,
+    required int day,
+    required Iterable<Holiday> holidays,
+    required RosterSettings settings,
+  }) =>
+      workdayHours(
+        year: year,
+        month: month,
+        day: day,
+        holidays: holidays,
+        settings: settings,
+      ) ??
+      settings.dailyRequiredHours;
+
+  /// Elle yazılan 7A'lar ([MonthPlan.techDayShifts]): kişi → günler. Hafta
+  /// sonu ve tatilde de yazılır; o gün 24 / 16B nöbetinde olunan günler
+  /// atlanır.
   static List<DayShift> manual({
     required int year,
     required int month,
@@ -213,15 +232,18 @@ class DayShiftPlanner {
     for (final MapEntry(key: id, value: list) in days.entries)
       for (final d in list)
         if (!(assignments[d]?.includes(id) ?? false))
-          if (workdayHours(
-                year: year,
-                month: month,
-                day: d,
-                holidays: holidays,
-                settings: settings,
-              )
-              case final hours?)
-            DayShift(day: d, personId: id, hours: hours, isSubstitute: false),
+          DayShift(
+            day: d,
+            personId: id,
+            hours: dayShiftHours(
+              year: year,
+              month: month,
+              day: d,
+              holidays: holidays,
+              settings: settings,
+            ),
+            isSubstitute: false,
+          ),
   ]..sort((a, b) => a.day.compareTo(b.day));
 
   /// Bir ayın tüm 7A'ları: otomatik plan ([plan]) ve elle yazılanlar

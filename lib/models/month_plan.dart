@@ -175,8 +175,9 @@ class MonthPlan {
   bool get hasRoster => assignments.isNotEmpty;
 
   /// Listede en az bir tekniker nöbeti (24 ya da 16B) var mı?
-  bool get hasTechShifts =>
-      assignments.values.any((a) => a.techId != null || a.tech16bId != null);
+  bool get hasTechShifts => assignments.values.any(
+    (a) => a.techId != null || a.tech16bId != null || a.extraTechIds.isNotEmpty,
+  );
 
   /// Ay gerçekten yalnız hemşire mi: "yalnız hemşire" diye açılmış ve
   /// içinde tekniker nöbeti yok. Tekniker nöbeti girilmişse (elle, Excel'den,

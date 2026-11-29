@@ -176,7 +176,7 @@ void main() {
       },
     );
 
-    test('hafta sonu ve nöbet günü atlanır, günler sıralı', () {
+    test('hafta sonuna da yazılır (günlük saat), nöbet günü atlanır', () {
       final shifts = DayShiftPlanner.manual(
         year: 2026,
         month: 10,
@@ -188,7 +188,9 @@ void main() {
         holidays: holidays,
         settings: settings,
       );
+      // 3 Ekim Cumartesi: günlük mesai saati kadar.
       expect(shifts.map((s) => (s.personId, s.day, s.hours)), [
+        ('t1', 3, settings.dailyRequiredHours),
         ('t1', 6, settings.dailyRequiredHours),
         ('t2', 28, settings.halfDayRequiredHours),
       ]);

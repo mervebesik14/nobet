@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../logic/day_shift_planner.dart';
 import '../../logic/roster_generator.dart';
 import '../../logic/text_edits.dart';
 import '../../logic/turkish_collation.dart';
@@ -15,7 +14,7 @@ import '../month/month_plan_controller.dart';
 import '../people/people_controller.dart';
 
 /// Kişi takvimi: bir kişi seçilir, ayın takviminde günlere dokunarak
-/// nöbeti girilir. Dokundukça boş → 24 → (mesai gününde) 7A → boş;
+/// nöbeti girilir. Dokundukça boş → 24 → 7A → boş;
 /// basılı tutunca 16A, 16B, özel mesai ve sil seçenekleri.
 class PersonCalendarPage extends ConsumerStatefulWidget {
   const PersonCalendarPage({super.key, this.initialPersonId});
@@ -39,16 +38,6 @@ class _PersonCalendarPageState extends ConsumerState<PersonCalendarPage> {
         final r = a.role.index.compareTo(b.role.index);
         return r != 0 ? r : compareTurkish(a.name, b.name);
       });
-
-  bool _isWorkday(MonthPlan plan, int day) =>
-      DayShiftPlanner.workdayHours(
-        year: plan.year,
-        month: plan.month,
-        day: day,
-        holidays: ref.read(holidaysProvider),
-        settings: ref.read(effectiveSettingsProvider),
-      ) !=
-      null;
 
   /// Kişinin o günkü kodu: "24", "16A", "7A", özel mesai…; yoksa null.
   String? _code(MonthPlan plan, Person p, int day) {
@@ -88,7 +77,7 @@ class _PersonCalendarPageState extends ConsumerState<PersonCalendarPage> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  /// Dokununca: boş → 24 → (mesai günü, sorumlu değil) 7A → boş.
+  /// Dokununca: boş → 24 → (sorumlu değilse) 7A → boş.
   Future<void> _tap(MonthPlan plan, Person p, int day) async {
     final code = _code(plan, p, day);
     final seat = plan.assignments[day]?.includes(p.id) ?? false;
@@ -127,12 +116,27 @@ class _PersonCalendarPageState extends ConsumerState<PersonCalendarPage> {
                     ],
                   ),
                 ),
+            SimpleDialogOption(
+              key: const ValueKey('instead-none'),
+              onPressed: () => Navigator.of(context).pop(p),
+              child: const Row(
+                children: [
+                  Icon(Icons.group_add_outlined),
+                  SizedBox(width: 10),
+                  Flexible(child: Text('Kimsenin yerine değil, fazla ekle')),
+                ],
+              ),
+            ),
           ],
         ),
       );
       if (old == null || !mounted) return;
-      await _run([TextEdit.replace(old, day, p)]);
-    } else if (seat && _isWorkday(plan, day) && !p.isChargeNurse) {
+      await _run([
+        old.id == p.id
+            ? TextEdit.write(p, [day], '24')
+            : TextEdit.replace(old, day, p),
+      ]);
+    } else if (seat && !p.isChargeNurse) {
       await _run([
         TextEdit.write(p, [day], '7A'),
       ]);
@@ -149,7 +153,7 @@ class _PersonCalendarPageState extends ConsumerState<PersonCalendarPage> {
       '24',
       '16A',
       if (p.role == Role.radiologyTech && settings.techsPerDay >= 2) '16B',
-      if (_isWorkday(plan, day)) '7A',
+      '7A',
       for (final c in settings.customShifts) c.code,
     ];
     final current = _code(plan, p, day);
@@ -239,7 +243,7 @@ class _PersonCalendarPageState extends ConsumerState<PersonCalendarPage> {
       if (a == null || person == null) return 0;
       return person.role == Role.nurse
           ? a.nurseIds.length
-          : [?a.techId, ?a.tech16bId].length;
+          : [?a.techId, ?a.tech16bId, ...a.extraTechIds].length;
     }
 
     final seatsPerDay = person?.role == Role.radiologyTech

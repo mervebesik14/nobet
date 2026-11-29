@@ -474,7 +474,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         _plan.assignments[cell.day]?.extraShiftOf(cell.personId) != null) {
       return _setExtraShift(cell, null);
     }
-    if (_freeEdit && onShiftHere && _isWorkday(cell.day) && !_isCharge(cell)) {
+    if (_freeEdit && onShiftHere && !_isCharge(cell)) {
       return _writeTechDayShift(cell);
     }
     if (_freeEdit && !shows7A) return _toggleCell(cell, role);
@@ -664,6 +664,30 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         if (best == null || rank(s) < rank(best)) best = s;
       }
 
+      // Boş koltuk yoksa kimsenin yerine geçmeden fazla kişi olarak.
+      final noEmptySeat = role == Role.nurse
+          ? current.nurseIds.length >= nursesPerDay
+          : current.techId != null && (!twoTechs || current.tech16bId != null);
+      final extraOption = noEmptySeat
+          ? () {
+              final after = RosterEditor.addExtra(
+                plan.assignments,
+                day: day,
+                personId: id,
+                role: role,
+              );
+              return EditOption(
+                title: 'Fazla kişi olarak ekle',
+                subtitle:
+                    'Kimsenin yerine geçmez; o gün bir kişi daha '
+                    '24 tutar.',
+                icon: Icons.group_add_outlined,
+                result: after,
+                warnings: _newWarnings(id, after, before),
+              );
+            }()
+          : null;
+
       result = await showEditSheet(
         context,
         title: '${_name(id)} · ${_dayLabel(day)}',
@@ -678,6 +702,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
               result: best.option.result,
               warnings: best.option.warnings,
             ),
+          ?extraOption,
           ..._dayShiftOptions(cell, role),
         ],
         candidatesTitle: 'Koltuk seç',
@@ -862,60 +887,29 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       !(_plan.assignments[cell.day]?.includes(cell.personId) ?? false) &&
       (_plan.techDayShifts[cell.personId]?.contains(cell.day) ?? false);
 
-  /// [cell] kişisine o gün 7A yazılabilir mi? Hemşire: sorumlu hemşire
-  /// tanımlıyken mesai günü ve o günün 7A'sı zaten onda değilse. Tekniker:
-  /// mesai günü ve henüz 7A'sı yoksa.
-  /// [day] mesai günü mü (hafta sonu / tam gün tatil değil)?
-  bool _isWorkday(int day) =>
-      DayShiftPlanner.workdayHours(
-        year: _plan.year,
-        month: _plan.month,
-        day: day,
-        holidays: ref.read(holidaysProvider),
-        settings: ref.read(effectiveSettingsProvider),
-      ) !=
-      null;
-
   bool _isCharge(RosterCell cell) => ref
       .read(peopleProvider)
       .any((p) => p.id == cell.personId && p.isChargeNurse);
 
+  /// [cell] kişisine o günün 7A'sı yazılabilir mi? Hemşire: sorumlu
+  /// hemşire tanımlıyken mesai günü ve o günün 7A'sı zaten onda değilse.
+  /// Tekniker: her gün (hafta sonu ve tatil dahil), henüz 7A'sı yoksa.
   bool _can7A(RosterCell cell, Role role) {
-    final plan = _plan;
     if (role == Role.nurse) {
       final isDayShift =
           ref.read(dayShiftsProvider)[cell.day]?.personId == cell.personId;
       return !isDayShift && _hasDayShiftSlot(cell.day);
     }
-    final workday =
-        DayShiftPlanner.workdayHours(
-          year: plan.year,
-          month: plan.month,
-          day: cell.day,
-          holidays: ref.read(holidaysProvider),
-          settings: ref.read(effectiveSettingsProvider),
-        ) !=
-        null;
-    return workday && !_techHas7A(cell, role);
+    return !_techHas7A(cell, role);
   }
 
-  /// Hemşireye ek 7A yazılabilir mi? Mesai günü, o günün (sorumlu) 7A'sı
-  /// onda değil ve elle 7A'sı yok.
+  /// Hemşireye (ek) 7A yazılabilir mi? Her gün (hafta sonu ve tatil
+  /// dahil); o günün (sorumlu) 7A'sı onda değil ve elle 7A'sı yok.
   bool _canExtra7A(RosterCell cell, Role role) {
     if (role != Role.nurse) return false;
-    final plan = _plan;
-    final workday =
-        DayShiftPlanner.workdayHours(
-          year: plan.year,
-          month: plan.month,
-          day: cell.day,
-          holidays: ref.read(holidaysProvider),
-          settings: ref.read(effectiveSettingsProvider),
-        ) !=
-        null;
     final isDayShift =
         ref.read(dayShiftsProvider)[cell.day]?.personId == cell.personId;
-    return workday && !isDayShift && !_techHas7A(cell, role);
+    return !isDayShift && !_techHas7A(cell, role);
   }
 
   /// Dokununca açılan sayfadaki 7A seçenekleri.
@@ -933,15 +927,26 @@ class _RosterPageState extends ConsumerState<RosterPage> {
           onSelected: () => _removeTechDayShift(cell),
         ),
       if (_canExtra7A(cell, role))
-        EditOption(
-          title: onShift ? "Ek 7A'ya çevir" : 'Ek 7A yaz',
-          subtitle: onShift
-              ? '24 nöbeti kalkar; sorumlunun 7A\'sına ek olarak 7A çalışır.'
-              : 'Sorumlunun 7A\'sı kalır; bu kişi de 7A çalışır.',
-          icon: Icons.add_task,
-          result: plan.assignments,
-          onSelected: () => _writeTechDayShift(cell),
-        ),
+        if (_hasDayShiftSlot(cell.day))
+          EditOption(
+            title: onShift ? "Ek 7A'ya çevir" : 'Ek 7A yaz',
+            subtitle: onShift
+                ? '24 nöbeti kalkar; sorumlunun 7A\'sına ek olarak 7A çalışır.'
+                : 'Sorumlunun 7A\'sı kalır; bu kişi de 7A çalışır.',
+            icon: Icons.add_task,
+            result: plan.assignments,
+            onSelected: () => _writeTechDayShift(cell),
+          )
+        else
+          EditOption(
+            title: onShift ? "7A'ya çevir" : '7A yaz',
+            subtitle: onShift
+                ? 'Nöbeti kalkar, bu gün 7A (gündüz) çalışır.'
+                : 'Gündüz mesaisi, günlük mesai saati kadar.',
+            icon: Icons.add_task,
+            result: plan.assignments,
+            onSelected: () => _writeTechDayShift(cell),
+          ),
       if (_can7A(cell, role))
         EditOption(
           title: onShift ? "7A'ya çevir" : '7A yaz',
@@ -1696,9 +1701,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     }
   }
 
-  /// Hemşireyi [cell] gününe 16A yazar: boş koltuk varsa oraya, yoksa
-  /// seçilen hemşirenin yerine. Tekniker 24 koltuğuna (doluysa oradakinin
-  /// yerine) 16A yazılır.
+  /// [cell] kişisini o güne 16A (ya da [code] özel mesaisi) olarak yazar:
+  /// boş koltuk varsa oraya; doluysa sorulur: seçilenin yerine ya da
+  /// kimsenin yerine değil, fazla kişi olarak (koltuk sınırı olmadan).
   Future<void> _write16a(RosterCell cell, Role role, {String? code}) async {
     final plan = _plan;
     // [code] verilirse 16A yerine o özel mesai yazılır.
@@ -1716,8 +1721,59 @@ class _RosterPageState extends ConsumerState<RosterPage> {
             personId: cell.personId,
             code: code,
           );
+    final current = plan.assignments[cell.day] ?? DayAssignment(day: cell.day);
+    final nursesPerDay = ref.read(effectiveSettingsProvider).nursesPerDay;
+    final occupants = role == Role.nurse ? current.nurseIds : [?current.techId];
+    final full = role == Role.nurse
+        ? occupants.length >= nursesPerDay
+        : occupants.isNotEmpty;
+    String? replaced;
+    if (full) {
+      // Koltuk dolu: kimin yerine ya da fazla kişi olarak.
+      const extra = '';
+      final picked = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Kimin yerine $label?'),
+          children: [
+            for (final other in occupants)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(other),
+                child: Text(_name(other)),
+              ),
+            SimpleDialogOption(
+              key: const ValueKey('write-extra'),
+              onPressed: () => Navigator.of(context).pop(extra),
+              child: const Text('Kimsenin yerine değil, fazla ekle'),
+            ),
+          ],
+        ),
+      );
+      if (picked == null || !mounted) return;
+      if (picked == extra) {
+        try {
+          final after = RosterEditor.addExtra(
+            plan.assignments,
+            day: cell.day,
+            personId: cell.personId,
+            role: role,
+            code: label,
+          );
+          if (!await _confirmViolations(after)) return;
+          await _apply(
+            after,
+            message:
+                '${_name(cell.personId)} '
+                '${formatDayMonth(cell.day, plan.month)} $label yazıldı.',
+          );
+        } on RosterEditException catch (e) {
+          _notify(e.message);
+        }
+        return;
+      }
+      replaced = picked;
+    }
     if (role == Role.radiologyTech) {
-      final replaced = plan.assignments[cell.day]?.techId;
       try {
         final after = mark(
           RosterEditor.setTechSeat(
@@ -1739,25 +1795,6 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         _notify(e.message);
       }
       return;
-    }
-    final nursesPerDay = ref.read(effectiveSettingsProvider).nursesPerDay;
-    final current = plan.assignments[cell.day] ?? DayAssignment(day: cell.day);
-    String? replaced;
-    if (current.nurseIds.length >= nursesPerDay) {
-      replaced = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: Text('Kimin yerine $label?'),
-          children: [
-            for (final other in current.nurseIds)
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(context).pop(other),
-                child: Text(_name(other)),
-              ),
-          ],
-        ),
-      );
-      if (replaced == null || !mounted) return;
     }
     try {
       var after = RosterEditor.replace(
@@ -3160,11 +3197,10 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                       const SizedBox(height: 4),
                       Text(
                         _freeEdit
-                            ? 'Serbest düzenleme açık: mesai günlerinde dokundukça '
-                                  'boş → 24 → 7A → boş; hafta sonu ve tatilde nöbete '
-                                  'dokununca silinir. Basılı tutunca 16A ve Ek 7A '
-                                  'seçenekleri. Kurallar engellemez; ihlaller aşağıda '
-                                  'uyarı olarak görünür.'
+                            ? 'Serbest düzenleme açık: dokundukça boş → 24 → 7A '
+                                  '→ boş (hafta sonu ve tatil dahil). Basılı tutunca '
+                                  '16A ve Ek 7A seçenekleri. Kurallar engellemez; '
+                                  'ihlaller aşağıda uyarı olarak görünür.'
                             : 'Düzenlemek için hücreye dokunun ya da basılı tutun; '
                                   'basılı tutunca takas da seçilebilir.',
                         style: theme.textTheme.bodySmall,

@@ -138,7 +138,11 @@ class RosterValidator {
       if (!team.isEmpty) {
         for (final (role, ids, seats) in [
           (Role.nurse, a.nurseIds, settings.nursesPerDay),
-          (Role.radiologyTech, [?a.techId, ?a.tech16bId], settings.techsPerDay),
+          (
+            Role.radiologyTech,
+            [?a.techId, ?a.tech16bId, ...a.extraTechIds],
+            settings.techsPerDay,
+          ),
         ]) {
           for (final (x, y) in team.apartClashes(ids)) {
             violations.add(
@@ -173,6 +177,7 @@ class RosterValidator {
         for (final id in a.nurseIds) (id, Role.nurse, false),
         if (a.techId != null) (a.techId!, Role.radiologyTech, false),
         if (a.tech16bId != null) (a.tech16bId!, Role.radiologyTech, true),
+        for (final id in a.extraTechIds) (id, Role.radiologyTech, false),
       ];
       for (final (id, role, light) in seats) {
         if (!light) (blocking24[id] ??= {}).add(d);
@@ -243,6 +248,18 @@ class RosterValidator {
             message:
                 '${date(d)}: $extraNurses fazla '
                 '${turkishLowerCase(Role.nurse.label)} yazılı.',
+          ),
+        );
+      }
+      if (a.extraTechIds.isNotEmpty) {
+        violations.add(
+          RuleViolation(
+            kind: ViolationKind.overStaffed,
+            days: [d],
+            role: Role.radiologyTech,
+            message:
+                '${date(d)}: ${a.extraTechIds.length} fazla '
+                '${turkishLowerCase(Role.radiologyTech.label)} yazılı.',
           ),
         );
       }

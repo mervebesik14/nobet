@@ -78,7 +78,8 @@ void main() {
           'Cemile 3 sil\n'
           'Nur 3 19A\n'
           'Cemile 26 24\n'
-          'Tarık 9 7A',
+          'Tarık 9 7A\n'
+          'Banu 20 16B',
         ))
           l.edit!,
       ];
@@ -96,9 +97,11 @@ void main() {
       expect(r.techDayShifts, {
         't': [9],
       });
-      // 26'da iki koltuk dolu → hata, ötekiler uygulandı.
-      expect(r.errors.single, contains('hemşire koltukları dolu'));
-      expect(r.done, hasLength(5));
+      // 26'da iki koltuk dolu: Cemile fazla hemşire olarak eklenir.
+      expect(r.assignments[26]!.nurseIds, ['a', 'b', 'c']);
+      // Hemşireye 16B → hata, ötekiler uygulandı.
+      expect(r.errors.single, contains('16B yalnız teknikere'));
+      expect(r.done, hasLength(6));
     },
   );
 }

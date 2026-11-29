@@ -184,13 +184,16 @@ class DayAssignmentAdapter extends TypeAdapter<DayAssignment> {
       extraShifts: fields[6] == null
           ? const {}
           : (fields[6] as Map).cast<String, String>(),
+      extraTechIds: fields[7] == null
+          ? const []
+          : (fields[7] as List).cast<String>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, DayAssignment obj) {
     writer
-      ..writeByte(7)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.day)
       ..writeByte(1)
@@ -204,7 +207,9 @@ class DayAssignmentAdapter extends TypeAdapter<DayAssignment> {
       ..writeByte(5)
       ..write(obj.customShifts)
       ..writeByte(6)
-      ..write(obj.extraShifts);
+      ..write(obj.extraShifts)
+      ..writeByte(7)
+      ..write(obj.extraTechIds);
   }
 
   @override

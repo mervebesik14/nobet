@@ -142,7 +142,8 @@ void main() {
         )
         .toList();
     final titles = [for (final t in tiles) (t.title as Text?)?.data];
-    expect(titles.indexOf('Hale'), titles.indexOf('Nöbeti kaldır') + 1);
+    // Hale, seçeneklerden ("Nöbeti kaldır", "7A'ya çevir") hemen sonra.
+    expect(titles.indexOf('Hale'), titles.indexOf("7A'ya çevir") + 1);
     // Diğerleri uyarılı: Banu 4'ünde nöbetçi.
     expect(
       find.descendant(
@@ -486,18 +487,91 @@ void main() {
       findsOneWidget,
     );
 
-    // Boş tekniker hücresine 16A yaz: 24 koltuğundakinin yerine.
+    // Boş tekniker hücresine 16A yaz: koltuk dolu, kimin yerine sorulur;
+    // 24 koltuğundakinin (t1) yerine.
     await tester.longPress(cell('t0', 5));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nurse-16a-write')));
     await tester.pumpAndSettle();
-    if (find.text('Yine de yap').evaluate().isNotEmpty) {
-      await tester.tap(find.text('Yine de yap'));
-      await tester.pumpAndSettle();
+    expect(find.text('Kimin yerine 16A?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SimpleDialogOption, 'Burak'));
+    await tester.pumpAndSettle();
+    Future<void> confirm() async {
+      if (find.text('Yine de yap').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Yine de yap'));
+        await tester.pumpAndSettle();
+      }
     }
-    final a = saved().assignments[5]!;
+
+    await confirm();
+    var a = saved().assignments[5]!;
     expect(a.techId, 't0');
     expect(a.shift16aIds, ['t0']);
+
+    // Bir başkası kimsenin yerine geçmeden fazla kişi olarak 16A.
+    await tester.longPress(cell('t2', 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nurse-16a-write')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('write-extra')));
+    await tester.pumpAndSettle();
+    await confirm();
+    a = saved().assignments[5]!;
+    expect(a.techId, 't0');
+    expect(a.extraTechIds, ['t2']);
+    expect(a.shiftCode('t2'), '16A');
+    expect(
+      find.descendant(of: cell('t2', 5), matching: find.text('16A')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('hafta sonu: biri 7A, biri fazla kişi olarak 16A, biri 24', (
+    tester,
+  ) async {
+    await pumpRoster(tester);
+    Future<void> confirm() async {
+      if (find.text('Yine de yap').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Yine de yap'));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    // 3 Ekim Cumartesi (Gül, Ayşe 24'te): Cemile'ye 7A.
+    expect(saved().assignments[3]!.includes('n2'), isFalse);
+    await tester.tap(cell('n2', 3));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('7A yaz'));
+    await tester.pumpAndSettle();
+    await confirm();
+    expect(saved().techDayShifts['n2'], [3]);
+
+    // Derya'ya 16A: kimsenin yerine değil, fazla kişi olarak.
+    await tester.longPress(cell('n3', 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nurse-16a-write')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('write-extra')));
+    await tester.pumpAndSettle();
+    await confirm();
+    var a = saved().assignments[3]!;
+    expect(a.nurseIds, ['n6', 'n0', 'n3']);
+    expect(a.shiftCode('n3'), '16A');
+    expect(a.shiftCode('n0'), '24');
+
+    // Boş hücreye dokun → "Fazla kişi olarak ekle": Elif de 24.
+    await tester.tap(cell('n4', 3));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Fazla kişi olarak ekle'));
+    await tester.pumpAndSettle();
+    await confirm();
+    a = saved().assignments[3]!;
+    expect(a.nurseIds, ['n6', 'n0', 'n3', 'n4']);
+    expect(saved().techDayShifts['n2'], [3]);
+    expect(
+      find.descendant(of: cell('n2', 3), matching: find.text('7A')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('özel mesai: dokununca 19A yazılır, çevrilir; ek mesai G', (
@@ -770,11 +844,17 @@ void main() {
     await openViolations(tester);
     expect(find.text('• 3 Ekim: 1 fazla hemşire yazılı.'), findsOneWidget);
 
-    // Ayşe'nin nöbetine dokununca silinir.
+    // Ayşe'nin nöbetine dokununca 7A'ya döner (hafta sonu da), bir daha
+    // dokununca silinir.
     await tester.tap(cell('n0', 3));
     await tester.pumpAndSettle();
     expect(saved().assignments[3]!.nurseIds, ['n6', 'n7']);
-    expect(find.text('Ayşe 3 Ekim nöbetinden çıkarıldı.'), findsOneWidget);
+    expect(saved().techDayShifts, {
+      'n0': [3],
+    });
+    await tester.tap(cell('n0', 3));
+    await tester.pumpAndSettle();
+    expect(saved().techDayShifts['n0'] ?? const <int>[], isEmpty);
 
     // Kapatınca dokunma yine seçenekleri açar.
     await tester.tap(find.text('Serbest düzenleme'));
@@ -985,10 +1065,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('pick-person-n0')));
     await tester.pumpAndSettle();
 
-    // 3 Ekim Cmt nöbeti: dokununca silinir.
+    // 3 Ekim Cmt nöbeti: dokununca 7A'ya döner (hafta sonu da), bir daha
+    // dokununca silinir.
     await tester.tap(find.byKey(const ValueKey('pcal-3')));
     await tester.pumpAndSettle();
     expect(saved().assignments[3]!.nurseIds, isNot(contains('n0')));
+    expect(saved().techDayShifts['n0'], [3]);
+    await tester.tap(find.byKey(const ValueKey('pcal-3')));
+    await tester.pumpAndSettle();
+    expect(saved().techDayShifts['n0'] ?? const <int>[], isEmpty);
 
     // 5 Ekim Pzt dolu (n3, n4): kimin yerine sorulur.
     await tester.tap(find.byKey(const ValueKey('pcal-5')));
@@ -1197,7 +1282,8 @@ void main() {
       // Ali 4 Ekim 24 nöbette.
       await tester.longPress(cell('t0', 4));
       await tester.pumpAndSettle();
-      expect(find.text("7A'ya çevir"), findsNothing);
+      // Pazar da olsa 7A'ya çevrilebilir.
+      expect(find.text("7A'ya çevir"), findsOneWidget);
       await tester.tap(find.text("16B'ye çevir"));
       await tester.pumpAndSettle();
       expect(saved().assignments[4]!.techId, isNull);
@@ -1294,11 +1380,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved().techDayShifts, isEmpty);
 
-      // 4 Ekim Pazar: 7A yok.
+      // 4 Ekim Pazar: 7A da yazılabilir.
       await tester.longPress(cell('t3', 4));
       await tester.pumpAndSettle();
       expect(find.text('16B yaz'), findsOneWidget);
-      expect(find.text('7A yaz'), findsNothing);
+      expect(find.text('7A yaz'), findsOneWidget);
     });
 
     testWidgets("7A'lı güne 24 yazılınca 7A düşer", (tester) async {
@@ -1388,11 +1474,11 @@ void main() {
         't2': [6],
       });
 
-      // 4 Ekim Pazar: 7A seçeneği yok.
+      // 4 Ekim Pazar: 7A seçeneği de var.
       await tester.tap(cell('t3', 4));
       await tester.pumpAndSettle();
       expect(inSheet('Bu güne ata'), findsOneWidget);
-      expect(inSheet('7A yaz'), findsNothing);
+      expect(inSheet('7A yaz'), findsOneWidget);
     });
 
     testWidgets('hemşire: sorumlu hemşire varken boş hücrede 7A yaz', (

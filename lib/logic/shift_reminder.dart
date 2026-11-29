@@ -41,7 +41,7 @@ class ShiftReminder {
           shiftDay: day,
           shift: extra ?? a.shiftCode(personId),
           nurseIds: a.nurseIds,
-          techIds: [?a.techId, ?a.tech16bId],
+          techIds: [?a.techId, ?a.tech16bId, ...a.extraTechIds],
         ));
       }
     }

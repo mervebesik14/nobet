@@ -1083,6 +1083,7 @@ typedef DayOverview = ({
   List<String> backupIds,
   String? techId,
   String? tech16bId,
+  List<String> extraTechIds,
   List<String> dayShiftIds,
 });
 
@@ -1142,6 +1143,7 @@ final todayOverviewProvider = Provider<List<DayOverview>>((ref) {
             backupIds: const <String>[],
             techId: null,
             tech16bId: null,
+            extraTechIds: const <String>[],
             dayShiftIds: const <String>[],
           );
         }
@@ -1185,6 +1187,7 @@ final todayOverviewProvider = Provider<List<DayOverview>>((ref) {
           ],
           techId: a?.techId,
           tech16bId: a?.tech16bId,
+          extraTechIds: a?.extraTechIds ?? const <String>[],
           dayShiftIds: [
             for (final s in dayShiftsOf(plan))
               if (s.day == date.day) s.personId,

@@ -55,7 +55,7 @@ types:
         index: 4
   DayAssignment:
     typeId: 3
-    nextIndex: 7
+    nextIndex: 8
     fields:
       day:
         index: 0
@@ -71,6 +71,8 @@ types:
         index: 5
       extraShifts:
         index: 6
+      extraTechIds:
+        index: 7
   MonthPlan:
     typeId: 4
     nextIndex: 17

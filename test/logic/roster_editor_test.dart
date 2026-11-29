@@ -224,7 +224,7 @@ void main() {
       );
     });
 
-    test('tekniker: boş 24, sonra 16B; ikisi doluysa hata; çıkarma', () {
+    test('tekniker: boş 24, sonra 16B; ikisi doluysa ek tekniker; çıkarma', () {
       final second = RosterEditor.toggle(
         base,
         day: 3,
@@ -233,24 +233,34 @@ void main() {
         twoTechs: true,
       );
       expect(second[3]!.tech16bId, 'u');
+      final third = RosterEditor.toggle(
+        second,
+        day: 3,
+        personId: 'v',
+        role: Role.radiologyTech,
+        twoTechs: true,
+      );
+      expect(third[3]!.extraTechIds, ['v']);
+      expect(third[3]!.includes('v'), isTrue);
       expect(
-        () => RosterEditor.toggle(
-          second,
+        RosterEditor.toggle(
+          third,
           day: 3,
           personId: 'v',
           role: Role.radiologyTech,
           twoTechs: true,
-        ),
-        throwsA(isA<RosterEditException>()),
+        )[3]!.extraTechIds,
+        isEmpty,
       );
+      // Tek teknikerli ayda 24 doluysa da ek tekniker olur.
       expect(
-        () => RosterEditor.toggle(
+        RosterEditor.toggle(
           base,
           day: 3,
           personId: 'v',
           role: Role.radiologyTech,
-        ),
-        throwsA(isA<RosterEditException>()),
+        )[3]!.extraTechIds,
+        ['v'],
       );
       final removed = RosterEditor.toggle(
         second,
@@ -316,6 +326,94 @@ void main() {
         secondary: true,
       );
       expect(r[9], const DayAssignment(day: 9, tech16bId: 't3'));
+    });
+  });
+
+  group('addExtra (koltuk sınırı olmadan)', () {
+    final base = {
+      5: const DayAssignment(day: 5, nurseIds: ['a', 'b'], techId: 't'),
+    };
+
+    test(
+      'hemşire dolu güne 16A olarak eklenir; bir başkası 7A için boş kalır',
+      () {
+        final out = RosterEditor.addExtra(
+          base,
+          day: 5,
+          personId: 'c',
+          role: Role.nurse,
+          code: '16A',
+        );
+        expect(out[5]!.nurseIds, ['a', 'b', 'c']);
+        expect(out[5]!.shiftCode('c'), '16A');
+        expect(out[5]!.shiftCode('a'), '24');
+      },
+    );
+
+    test(
+      'tekniker: 24 koltuğu doluysa ek tekniker; 16A, değiştirme, çıkarma',
+      () {
+        var out = RosterEditor.addExtra(
+          base,
+          day: 5,
+          personId: 'u',
+          role: Role.radiologyTech,
+          code: '16A',
+        );
+        expect(out[5]!.techId, 't');
+        expect(out[5]!.extraTechIds, ['u']);
+        expect(out[5]!.shiftCode('u'), '16A');
+        expect(out[5]!.mainTechIds, ['t', 'u']);
+        // Yerine başkası: 16A koltuğun özelliği olarak kalır.
+        out = RosterEditor.replace(
+          out,
+          day: 5,
+          role: Role.radiologyTech,
+          oldId: 'u',
+          newId: 'v',
+          nursesPerDay: 2,
+        );
+        expect(out[5]!.extraTechIds, ['v']);
+        expect(out[5]!.shiftCode('v'), '16A');
+        out = RosterEditor.vacate(
+          out,
+          personId: 'v',
+          days: const [5],
+          nursesPerDay: 2,
+        );
+        expect(out[5]!.extraTechIds, isEmpty);
+        expect(out[5]!.shift16aIds, isEmpty);
+        // Boş 24 koltuğu varsa oraya yazılır.
+        expect(
+          RosterEditor.addExtra(
+            {5: const DayAssignment(day: 5)},
+            day: 5,
+            personId: 'u',
+            role: Role.radiologyTech,
+          )[5]!.techId,
+          'u',
+        );
+        expect(
+          () => RosterEditor.addExtra(
+            base,
+            day: 5,
+            personId: 'a',
+            role: Role.nurse,
+          ),
+          throwsA(isA<RosterEditException>()),
+        );
+      },
+    );
+
+    test('JSON ve eşitlik ek teknikerleri taşır', () {
+      final a = RosterEditor.addExtra(
+        base,
+        day: 5,
+        personId: 'u',
+        role: Role.radiologyTech,
+      )[5]!;
+      expect(DayAssignment.fromJson(a.toJson()), a);
+      expect(a == base[5], isFalse);
     });
   });
 }

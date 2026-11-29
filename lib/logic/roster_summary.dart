@@ -207,6 +207,10 @@ class RosterSummary {
         (worked[id] ??= {}).add(a.day);
         assignedRole[id] = Role.radiologyTech;
       }
+      for (final id in a.extraTechIds) {
+        (worked[id] ??= {}).add(a.day);
+        assignedRole[id] = Role.radiologyTech;
+      }
       if (a.tech16bId case final id?) {
         (worked[id] ??= {}).add(a.day);
         assignedRole[id] = Role.radiologyTech;

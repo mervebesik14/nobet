@@ -1,5 +1,4 @@
 import '../models/models.dart';
-import 'day_shift_planner.dart';
 import 'roster_editor.dart';
 import 'turkish_collation.dart';
 import 'turkish_dates.dart';
@@ -387,30 +386,30 @@ class TextEdits {
   ) {
     final current = a[day] ?? DayAssignment(day: day);
     final onShift = current.includes(p.id);
-    String d() => formatDayMonth(day, plan.month);
 
     // Koltuğa oturt (yoksa boş koltuğa).
     Map<int, DayAssignment> seat(Map<int, DayAssignment> a) {
       final c = a[day] ?? DayAssignment(day: day);
       if (c.includes(p.id) && !c.isSecondaryTech(p.id)) return a;
+      // Koltuklar doluysa koltuk sınırı olmadan (fazla kişi olarak) eklenir.
       if (p.role == Role.nurse) {
-        if (c.nurseIds.length >= settings.nursesPerDay) {
-          throw RosterEditException(
-            '${d()} hemşire koltukları dolu; "X $day yerine ${p.name}" '
-            'yazın.',
-          );
-        }
-        return RosterEditor.replace(
+        return RosterEditor.addExtra(
           a,
           day: day,
+          personId: p.id,
           role: Role.nurse,
-          newId: p.id,
-          nursesPerDay: settings.nursesPerDay,
         );
       }
       if (c.techId != null && c.techId != p.id) {
-        throw RosterEditException(
-          '${d()} tekniker koltuğu dolu; "X $day yerine ${p.name}" yazın.',
+        // 16B'deki tekniker 24'e geçerken 16B koltuğu boşalır.
+        final from16b = c.isSecondaryTech(p.id)
+            ? {...a, day: c.copyWith(clearTech16b: true)}
+            : a;
+        return RosterEditor.addExtra(
+          from16b,
+          day: day,
+          personId: p.id,
+          role: Role.radiologyTech,
         );
       }
       return RosterEditor.setTechSeat(
@@ -465,16 +464,6 @@ class TextEdits {
           secondary: true,
         );
       case '7A':
-        if (DayShiftPlanner.workdayHours(
-              year: plan.year,
-              month: plan.month,
-              day: day,
-              holidays: holidays,
-              settings: settings,
-            ) ==
-            null) {
-          throw RosterEditException('${d()} mesai günü değil; 7A yazılmaz.');
-        }
         var next = a;
         if (onShift) {
           next = RosterEditor.replace(

@@ -68,6 +68,30 @@ class RosterEditor {
           shift16aIds: night,
           customShifts: custom,
         );
+      case Role.radiologyTech
+          when !secondary &&
+              oldId != null &&
+              current.extraTechIds.contains(oldId):
+        // Ek tekniker: yerine geçen de ek tekniker olur (16A / özel mesai
+        // koltuğun özelliği olarak kalır).
+        final was16a = current.is16a(oldId);
+        final code = current.customShiftOf(oldId);
+        updated = current.copyWith(
+          extraTechIds: [
+            for (final id in current.extraTechIds)
+              if (id != oldId) id else ?newId,
+          ],
+          shift16aIds: [
+            for (final id in current.shift16aIds)
+              if (id != oldId) id,
+            if (was16a && newId != null) newId,
+          ],
+          customShifts: {
+            for (final e in current.customShifts.entries)
+              if (e.key != oldId) e.key: e.value,
+            if (code != null && newId != null) newId: code,
+          },
+        );
       case Role.radiologyTech:
         final slotId = secondary ? current.tech16bId : current.techId;
         if (oldId != null && slotId != oldId) {
@@ -184,8 +208,8 @@ class RosterEditor {
   /// Serbest düzenleme: kişi [day] gününde nöbetçiyse çıkarır, değilse
   /// ekler. Koltuk sınırı ve kurallar uygulanmaz (ihlaller uyarı olarak
   /// görünür): hemşire dolu güne de eklenir. Teknikerde 24 koltuğu boşsa
-  /// oraya, değilse ([twoTechs] ise) 16B koltuğuna yazılır; ikisi de doluysa
-  /// [RosterEditException].
+  /// oraya, değilse ([twoTechs] ise) 16B koltuğuna, o da doluysa ek
+  /// tekniker olarak yazılır.
   static Map<int, DayAssignment> toggle(
     Map<int, DayAssignment> assignments, {
     required int day,
@@ -205,6 +229,13 @@ class RosterEditor {
             )
           : current.techId == personId
           ? current.copyWith(clearTech: true)
+          : current.extraTechIds.contains(personId)
+          ? current.copyWith(
+              extraTechIds: [
+                for (final id in current.extraTechIds)
+                  if (id != personId) id,
+              ],
+            )
           : current.copyWith(clearTech16b: true);
     } else {
       switch (role) {
@@ -216,8 +247,9 @@ class RosterEditor {
           } else if (twoTechs && current.tech16bId == null) {
             updated = current.copyWith(tech16bId: personId);
           } else {
-            throw const RosterEditException(
-              'O gün tekniker koltuğu dolu; önce birini çıkarın.',
+            // Koltuklar dolu: ek tekniker olarak eklenir.
+            updated = current.copyWith(
+              extraTechIds: [...current.extraTechIds, personId],
             );
           }
       }
@@ -237,8 +269,7 @@ class RosterEditor {
     required bool night,
   }) {
     final current = assignments[day];
-    if (current == null ||
-        !(current.nurseIds.contains(personId) || current.techId == personId)) {
+    if (current == null || !current.inMainSeat(personId)) {
       throw const RosterEditException('Bu kişi o gün 24 nöbette değil.');
     }
     final ids = {...current.shift16aIds};
@@ -247,7 +278,7 @@ class RosterEditor {
       ...assignments,
       day: current.copyWith(
         shift16aIds: [
-          for (final id in [...current.nurseIds, ?current.techId])
+          for (final id in [...current.nurseIds, ...current.mainTechIds])
             if (ids.contains(id)) id,
         ],
         // 16A ile özel mesai birlikte olmaz.
@@ -269,8 +300,7 @@ class RosterEditor {
     required String? code,
   }) {
     final current = assignments[day];
-    if (current == null ||
-        !(current.nurseIds.contains(personId) || current.techId == personId)) {
+    if (current == null || !current.inMainSeat(personId)) {
       throw const RosterEditException('Bu kişi o gün 24 nöbette değil.');
     }
     return {
@@ -344,7 +374,43 @@ class RosterEditor {
         for (final e in current.extraShifts.entries)
           if (e.key != personId) e.key: e.value,
       },
+      extraTechIds: [
+        for (final id in current.extraTechIds)
+          if (id != personId) id,
+      ],
     );
     return {...assignments, day: updated};
+  }
+
+  /// [personId]'yi [day] gününe koltuk sınırı olmadan ekler: hemşire
+  /// hemşire listesine, tekniker 24 koltuğu boşsa oraya, doluysa ek
+  /// tekniker olarak. [code]: "24", "16A" ya da koltuk dolduran özel mesai
+  /// adı. Kurallar uygulanmaz (ihlaller uyarı olarak görünür).
+  static Map<int, DayAssignment> addExtra(
+    Map<int, DayAssignment> assignments, {
+    required int day,
+    required String personId,
+    required Role role,
+    String code = '24',
+  }) {
+    final current = assignments[day] ?? DayAssignment(day: day);
+    if (current.includes(personId)) {
+      throw const RosterEditException('Bu kişi o gün zaten nöbetçi.');
+    }
+    final added = switch (role) {
+      Role.nurse => current.copyWith(nurseIds: [...current.nurseIds, personId]),
+      Role.radiologyTech when current.techId == null => current.copyWith(
+        techId: personId,
+      ),
+      Role.radiologyTech => current.copyWith(
+        extraTechIds: [...current.extraTechIds, personId],
+      ),
+    };
+    final out = {...assignments, day: added};
+    return switch (code) {
+      '24' => out,
+      '16A' => set16a(out, day: day, personId: personId, night: true),
+      _ => setCustomShift(out, day: day, personId: personId, code: code),
+    };
   }
 }

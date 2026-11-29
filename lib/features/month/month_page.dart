@@ -287,13 +287,15 @@ List<(String, List<_Who>)> _groups(DayOverview d) {
             (id: id, code: seatCode(id), extra: false),
         ],
       ),
-    if (d.techId != null || d.tech16bId != null)
+    if (d.techId != null || d.tech16bId != null || d.extraTechIds.isNotEmpty)
       (
         'Radyoloji',
         [
           if (d.techId case final id?)
             (id: id, code: seatCode(id), extra: false),
           if (d.tech16bId case final id?) (id: id, code: '16B', extra: false),
+          for (final id in d.extraTechIds)
+            (id: id, code: seatCode(id), extra: false),
         ],
       ),
     if (d.dayShiftIds.isNotEmpty)
@@ -318,6 +320,7 @@ bool _onDuty(DayOverview d, String? self) =>
       ...d.nurseIds,
       ?d.techId,
       ?d.tech16bId,
+      ...d.extraTechIds,
       ...d.dayShiftIds,
       ...d.extraShifts.keys,
     ].contains(self);
