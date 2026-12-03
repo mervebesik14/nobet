@@ -125,6 +125,7 @@ private func trFormatter(_ format: String) -> DateFormatter {
 private let dayNumber = trFormatter("d")
 private let weekdayName = trFormatter("EEEE")
 private let monthName = trFormatter("MMMM")
+private let shortDate = trFormatter("d MMM EEE")
 
 private func rounded(_ size: CGFloat, _ weight: Font.Weight) -> Font {
   .system(size: size, weight: weight, design: .rounded)
@@ -165,9 +166,11 @@ struct RoleRow: View {
   let tint: Color
   let people: [WidgetPersonData]
   let size: CGFloat
+  /// Satır sınırı; nil ise gerektiği kadar satır (sığmazsa yazı küçülür).
+  var lines: Int? = nil
 
   var body: some View {
-    HStack(alignment: .center, spacing: 6) {
+    HStack(alignment: .top, spacing: 6) {
       ZStack {
         Circle().fill(tint.opacity(0.25))
         if let glyph = glyph {
@@ -183,8 +186,9 @@ struct RoleRow: View {
       .frame(width: size + 6, height: size + 6)
       namesText(people, size: size, colored: true)
         .foregroundColor(.white)
-        .lineLimit(2)
-        .minimumScaleFactor(0.7)
+        .lineLimit(lines)
+        .minimumScaleFactor(0.6)
+        .padding(.top, 2)
     }
   }
 }
@@ -219,15 +223,18 @@ func namesText(_ people: [WidgetPersonData], size: CGFloat, colored: Bool) -> Te
 struct DutyList: View {
   let day: WidgetDayData?
   let size: CGFloat
+  var lines: Int? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       if let day = day, day.r {
         if !day.n.isEmpty {
-          RoleRow(icon: "waveform.path.ecg", tint: nurseTint, people: day.n, size: size)
+          RoleRow(
+            icon: "waveform.path.ecg", tint: nurseTint, people: day.n, size: size, lines: lines)
         }
         if !day.t.isEmpty {
-          RoleRow(glyph: radiationGlyph, tint: techTint, people: day.t, size: size)
+          RoleRow(
+            glyph: radiationGlyph, tint: techTint, people: day.t, size: size, lines: lines)
         }
         if day.n.isEmpty && day.t.isEmpty {
           note("Nöbetçi yok")
@@ -276,6 +283,9 @@ struct DayPanel: View {
   let title: String
   let day: WidgetDayData?
   let highlight: Bool
+  /// Başlıkta küçük tarih ("3 Ara Çar"); orta boyda üst tarih satırı yok.
+  var date: Date? = nil
+  var size: CGFloat = 13
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -284,6 +294,11 @@ struct DayPanel: View {
           .font(rounded(10, .heavy))
           .kerning(1.2)
           .foregroundColor(highlight ? gold : .white.opacity(0.6))
+        if let date = date {
+          Text(shortDate.string(from: date))
+            .font(rounded(10, .semibold))
+            .foregroundColor(.white.opacity(0.5))
+        }
         if let m = day?.m {
           Text("· SEN \(m)")
             .font(rounded(10, .heavy))
@@ -294,7 +309,9 @@ struct DayPanel: View {
             .foregroundColor(dayTint)
         }
       }
-      DutyList(day: day, size: 13)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+      DutyList(day: day, size: size)
       Spacer(minLength: 0)
     }
     .padding(9)
@@ -412,32 +429,45 @@ struct SabahaKadarWidgetView: View {
             .foregroundColor(gold)
         }
         todayBadge(entry.today)
-        DutyList(day: entry.today, size: 14)
+        DutyList(day: entry.today, size: 14, lines: 3)
         Spacer(minLength: 0)
         if !entry.hasData {
           Text("Uygulamayı bir kez aç").font(rounded(10, .medium)).foregroundColor(.white.opacity(0.7))
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    default:
-      VStack(alignment: .leading, spacing: 8) {
+    case .systemLarge:
+      VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .center) {
-          DateHeader(date: entry.date, big: 26)
+          DateHeader(date: entry.date, big: 30)
           Spacer(minLength: 4)
           if entry.today?.m != nil || entry.today?.g != nil {
             todayBadge(entry.today)
           } else {
             Image(systemName: "moon.stars.fill")
-              .font(.system(size: 14, weight: .semibold))
+              .font(.system(size: 15, weight: .semibold))
               .foregroundColor(gold)
           }
         }
-        HStack(alignment: .top, spacing: 8) {
-          DayPanel(title: "BUGÜN", day: entry.today, highlight: false)
-          DayPanel(title: "YARIN", day: entry.tomorrow, highlight: entry.tomorrow?.m != nil)
-        }
+        DayPanel(title: "BUGÜN", day: entry.today, highlight: false, size: 16)
+        DayPanel(
+          title: "YARIN", day: entry.tomorrow, highlight: entry.tomorrow?.m != nil,
+          date: tomorrowDate, size: 16)
+      }
+    default:
+      // Orta boy: üst tarih satırı yok, yer isimlere kalsın; tarih panel
+      // başlıklarında, kendi durumun "SEN 24 / SEN 7A" olarak.
+      HStack(alignment: .top, spacing: 8) {
+        DayPanel(title: "BUGÜN", day: entry.today, highlight: false, date: entry.date)
+        DayPanel(
+          title: "YARIN", day: entry.tomorrow, highlight: entry.tomorrow?.m != nil,
+          date: tomorrowDate)
       }
     }
+  }
+
+  private var tomorrowDate: Date {
+    Calendar.current.date(byAdding: .day, value: 1, to: entry.date) ?? entry.date
   }
 
   private func names(_ day: WidgetDayData?) -> String {
@@ -457,7 +487,8 @@ struct SabahaKadarWidget: Widget {
     .configurationDisplayName("Nöbetçiler")
     .description("Bugün ve yarın kim nöbette; nöbetteysen \"Nöbettesin\".")
     .supportedFamilies([
-      .systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline,
+      .systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular,
+      .accessoryInline,
     ])
   }
 }

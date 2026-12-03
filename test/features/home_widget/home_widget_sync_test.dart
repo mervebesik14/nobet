@@ -60,9 +60,8 @@ void main() {
     json = jsonDecode(services.homeWidgetJson!) as Map<String, Object?>;
     final today = (json['days']! as List).first as Map<String, Object?>;
     expect(today['d'], '2026-12-03');
-    expect(today['n'], [
-      {'p': 'Ayşe'},
-    ]);
+    // Kendisi listede değil, rozette.
+    expect(today['n'], isEmpty);
     expect(today['m'], '24');
   });
 }

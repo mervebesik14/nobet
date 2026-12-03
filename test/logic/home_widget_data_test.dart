@@ -56,9 +56,9 @@ void main() {
     expect(days, hasLength(2));
     final d = days.first;
     expect(d.hasRoster, isTrue);
+    // Banu (kendisi) listede yok: rozetle gösterilir.
     expect(d.nurses, const [
       WidgetPerson('Ayşe Y.'),
-      WidgetPerson('Banu', '16A'),
       WidgetPerson('Nur', '7A'),
       WidgetPerson('Ayşe D.', '4A'),
     ]);
@@ -92,6 +92,19 @@ void main() {
     expect(f('u').single.myDayShift, isNull);
     expect(f('n').single.toJson(), containsPair('g', '7A'));
     expect(f('n').single.toJson().containsKey('m'), isFalse);
+  });
+
+  test('kendisi 7A ise de listede yok', () {
+    final d = HomeWidgetData.build(
+      from: DateTime(2026, 12, 31),
+      plans: plans,
+      people: people,
+      dayShiftsOf: sevens,
+      selfId: 'w',
+      days: 1,
+    ).single;
+    expect(d.myDayShift, '7A');
+    expect(d.techs.map((p) => p.name), ['Ali', 'Veli', 'Umut']);
   });
 
   test('JSON', () {

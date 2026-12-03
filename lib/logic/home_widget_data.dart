@@ -128,20 +128,20 @@ class HomeWidgetData {
           String seatCode(String id) =>
               a?.customShifts[id] ??
               (a?.shift16aIds.contains(id) ?? false ? '16A' : '24');
-          final nurses = <WidgetPerson>[];
-          final techs = <WidgetPerson>[];
+          final nurses = <(String, WidgetPerson)>[];
+          final techs = <(String, WidgetPerson)>[];
           if (a != null) {
             for (final id in a.nurseIds) {
               shifts[id] = seatCode(id);
-              nurses.add(person(id, shifts[id]!));
+              nurses.add((id, person(id, shifts[id]!)));
             }
             for (final id in [?a.techId, ...a.extraTechIds]) {
               shifts[id] = seatCode(id);
-              techs.add(person(id, shifts[id]!));
+              techs.add((id, person(id, shifts[id]!)));
             }
             if (a.tech16bId case final id?) {
               shifts[id] = '16B';
-              techs.add(person(id, '16B'));
+              techs.add((id, person(id, '16B')));
             }
           }
           // 7A ve ek mesai: kişinin kendi grubunun sonunda.
@@ -150,9 +150,10 @@ class HomeWidgetData {
             if (shifts.containsKey(id)) return;
             shifts[id] = code;
             daytime.add(id);
-            (roles[id] == Role.radiologyTech ? techs : nurses).add(
+            (roles[id] == Role.radiologyTech ? techs : nurses).add((
+              id,
               person(id, code),
-            );
+            ));
           }
 
           final seven = cache[(plan.year, plan.month)] ??= dayShiftsOf(plan);
@@ -162,11 +163,16 @@ class HomeWidgetData {
           for (final e in (a?.extraShifts ?? const {}).entries) {
             addDaytime(e.key, e.value);
           }
+          // Kendi adın listede tekrar edilmez: widget rozetle gösterir.
+          List<WidgetPerson> others(List<(String, WidgetPerson)> list) => [
+            for (final (id, p) in list)
+              if (id != selfId) p,
+          ];
           return WidgetDay(
             date: date,
             hasRoster: true,
-            nurses: nurses,
-            techs: techs,
+            nurses: others(nurses),
+            techs: others(techs),
             myShift: selfId == null || daytime.contains(selfId)
                 ? null
                 : shifts[selfId],
