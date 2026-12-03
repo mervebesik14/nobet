@@ -81,6 +81,27 @@ class HomeWidgetData {
 
   static String _first(String name) => name.trim().split(RegExp(r'\s+')).first;
 
+  /// Widget'taki kısa adlar (kimlik → ad): ilk ad; aynı ilk adı taşıyan
+  /// iki kişi varsa soyadın baş harfiyle ("Ayşe K.").
+  static Map<String, String> shortNames(Iterable<Person> people) {
+    final firstNames = <String, int>{};
+    for (final p in people) {
+      final f = _first(p.name);
+      firstNames[f] = (firstNames[f] ?? 0) + 1;
+    }
+    return {
+      for (final p in people)
+        p.id: () {
+          final parts = p.name.trim().split(RegExp(r'\s+'));
+          final f = parts.first;
+          if ((firstNames[f] ?? 0) > 1 && parts.length > 1) {
+            return '$f ${parts.last.substring(0, 1)}.';
+          }
+          return f;
+        }(),
+    };
+  }
+
   /// [from] gününden itibaren [days] gün. [dayShiftsOf] bir ayın 7A'larını
   /// verir (sorumlu hemşire planı + elle yazılanlar). Adlar kısa (ilk ad;
   /// aynı ilk adı taşıyan iki kişi varsa soyadın baş harfiyle).
@@ -93,22 +114,7 @@ class HomeWidgetData {
     int days = defaultDays,
   }) {
     final byKey = {for (final p in plans) (p.year, p.month): p};
-    final firstNames = <String, int>{};
-    for (final p in people) {
-      final f = _first(p.name);
-      firstNames[f] = (firstNames[f] ?? 0) + 1;
-    }
-    final names = {
-      for (final p in people)
-        p.id: () {
-          final parts = p.name.trim().split(RegExp(r'\s+'));
-          final f = parts.first;
-          if ((firstNames[f] ?? 0) > 1 && parts.length > 1) {
-            return '$f ${parts.last.substring(0, 1)}.';
-          }
-          return f;
-        }(),
-    };
+    final names = shortNames(people);
     final roles = {for (final p in people) p.id: p.role};
     String name(String id) => names[id] ?? '?';
     WidgetPerson person(String id, String code) =>
@@ -182,9 +188,10 @@ class HomeWidgetData {
     ];
   }
 
-  /// Widget'a yazılan JSON: `{"self": "Ayşe", "days": [...]}`.
+  /// Widget'a yazılan JSON: `{"self": "Ayşe", "days": [...]}`. [selfName]
+  /// listelerdeki kısa ad ([shortNames]); widget bu adı listede göstermez.
   static String encode(List<WidgetDay> days, {String? selfName}) => jsonEncode({
-    if (selfName != null) 'self': _first(selfName),
+    'self': ?selfName,
     'days': [for (final d in days) d.toJson()],
   });
 }

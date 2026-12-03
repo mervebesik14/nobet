@@ -34,10 +34,10 @@ String buildHomeWidgetJson(Ref ref) {
       settings: settings,
     ),
   );
-  final self = selfId == null
+  final selfName = selfId == null
       ? null
-      : people.where((p) => p.id == selfId).firstOrNull;
-  return HomeWidgetData.encode(days, selfName: self?.name);
+      : HomeWidgetData.shortNames(people)[selfId];
+  return HomeWidgetData.encode(days, selfName: selfName);
 }
 
 /// Listeler, kişiler ya da "Sen kimsin?" değişince (kısa beklemeyle)

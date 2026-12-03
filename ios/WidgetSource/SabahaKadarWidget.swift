@@ -26,6 +26,13 @@ struct WidgetDayData: Decodable {
   let m: String?
   /// Nöbette değil, gündüz çalışıyor (7A, ek mesai).
   let g: String?
+
+  /// Kendi adın listede yazmaz (rozette / "SEN" etiketinde görünür).
+  func without(_ name: String?) -> WidgetDayData {
+    guard let name = name else { return self }
+    return WidgetDayData(
+      d: d, r: r, n: n.filter { $0.p != name }, t: t.filter { $0.p != name }, m: m, g: g)
+  }
 }
 
 struct WidgetPayload: Decodable {
@@ -63,8 +70,8 @@ private func entry(for date: Date, payload: WidgetPayload?) -> DutyEntry {
   let days = payload?.days ?? []
   return DutyEntry(
     date: date,
-    today: days.first(where: { $0.d == dayKey(date) }),
-    tomorrow: days.first(where: { $0.d == dayKey(next) }),
+    today: days.first(where: { $0.d == dayKey(date) })?.without(payload?.selfName),
+    tomorrow: days.first(where: { $0.d == dayKey(next) })?.without(payload?.selfName),
     selfName: payload?.selfName,
     hasData: payload != nil)
 }
@@ -143,10 +150,10 @@ struct DateHeader: View {
         .foregroundColor(.white)
       VStack(alignment: .leading, spacing: 0) {
         Text(weekdayName.string(from: date))
-          .font(rounded(13, .semibold))
+          .font(rounded(15, .bold))
           .foregroundColor(.white)
         Text(monthName.string(from: date))
-          .font(rounded(12, .medium))
+          .font(rounded(13, .semibold))
           .foregroundColor(.white.opacity(0.6))
       }
       .lineLimit(1)
@@ -170,7 +177,7 @@ struct RoleRow: View {
   var lines: Int? = nil
 
   var body: some View {
-    HStack(alignment: .top, spacing: 6) {
+    HStack(alignment: .center, spacing: 6) {
       ZStack {
         Circle().fill(tint.opacity(0.25))
         if let glyph = glyph {
@@ -186,9 +193,9 @@ struct RoleRow: View {
       .frame(width: size + 6, height: size + 6)
       namesText(people, size: size, colored: true)
         .foregroundColor(.white)
+        .multilineTextAlignment(.center)
         .lineLimit(lines)
         .minimumScaleFactor(0.6)
-        .padding(.top, 2)
     }
   }
 }
@@ -218,15 +225,35 @@ func namesText(_ people: [WidgetPersonData], size: CGFloat, colored: Bool) -> Te
   return out
 }
 
+/// Kişi sayısına göre yazı boyu: az kişi büyük, çok kişi küçük yazılır
+/// (sığmazsa ayrıca küçülür).
+func adaptiveSize(_ base: CGFloat, _ day: WidgetDayData?) -> CGFloat {
+  let count = (day?.n.count ?? 0) + (day?.t.count ?? 0)
+  switch count {
+  case 0...2: return base + 5
+  case 3...4: return base + 3
+  case 5...6: return base + 1
+  default: return base
+  }
+}
+
 /// Bir günün çalışanları: hemşireler ve teknikerler kendi satırlarında
-/// (7A ve 16A / 16B kodlarıyla).
+/// (7A ve 16A / 16B kodlarıyla), ortalı; yazı boyu kişi sayısına göre.
 struct DutyList: View {
   let day: WidgetDayData?
-  let size: CGFloat
+  let base: CGFloat
   var lines: Int? = nil
 
+  init(day: WidgetDayData?, size: CGFloat, lines: Int? = nil) {
+    self.day = day
+    self.base = size
+    self.lines = lines
+  }
+
+  private var size: CGFloat { adaptiveSize(base, day) }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .center, spacing: 6) {
       if let day = day, day.r {
         if !day.n.isEmpty {
           RoleRow(
@@ -288,34 +315,35 @@ struct DayPanel: View {
   var size: CGFloat = 13
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 4) {
+    VStack(alignment: .center, spacing: 6) {
+      HStack(spacing: 5) {
         Text(title)
-          .font(rounded(10, .heavy))
+          .font(rounded(11, .heavy))
           .kerning(1.2)
-          .foregroundColor(highlight ? gold : .white.opacity(0.6))
+          .foregroundColor(highlight ? gold : .white.opacity(0.65))
         if let date = date {
           Text(shortDate.string(from: date))
-            .font(rounded(10, .semibold))
-            .foregroundColor(.white.opacity(0.5))
+            .font(rounded(14, .bold))
+            .foregroundColor(.white)
         }
         if let m = day?.m {
           Text("· SEN \(m)")
-            .font(rounded(10, .heavy))
+            .font(rounded(11, .heavy))
             .foregroundColor(gold)
         } else if let g = day?.g {
           Text("· SEN \(g)")
-            .font(rounded(10, .heavy))
+            .font(rounded(11, .heavy))
             .foregroundColor(dayTint)
         }
       }
       .lineLimit(1)
-      .minimumScaleFactor(0.8)
+      .minimumScaleFactor(0.7)
+      Spacer(minLength: 0)
       DutyList(day: day, size: size)
       Spacer(minLength: 0)
     }
     .padding(9)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(
       RoundedRectangle(cornerRadius: 14, style: .continuous)
         .fill(Color.white.opacity(0.09))
@@ -420,33 +448,23 @@ struct SabahaKadarWidgetView: View {
         Text(names(entry.today))
       }
     case .systemSmall:
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .top) {
-          DateHeader(date: entry.date, big: 30)
-          Spacer(minLength: 0)
-          Image(systemName: "moon.stars.fill")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(gold)
-        }
+      VStack(alignment: .center, spacing: 6) {
+        DateHeader(date: entry.date, big: 34)
         todayBadge(entry.today)
+        Spacer(minLength: 0)
         DutyList(day: entry.today, size: 14, lines: 3)
         Spacer(minLength: 0)
         if !entry.hasData {
           Text("Uygulamayı bir kez aç").font(rounded(10, .medium)).foregroundColor(.white.opacity(0.7))
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     case .systemLarge:
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(alignment: .center) {
-          DateHeader(date: entry.date, big: 30)
-          Spacer(minLength: 4)
+      VStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
+          DateHeader(date: entry.date, big: 36)
           if entry.today?.m != nil || entry.today?.g != nil {
             todayBadge(entry.today)
-          } else {
-            Image(systemName: "moon.stars.fill")
-              .font(.system(size: 15, weight: .semibold))
-              .foregroundColor(gold)
           }
         }
         DayPanel(title: "BUGÜN", day: entry.today, highlight: false, size: 16)

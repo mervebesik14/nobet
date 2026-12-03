@@ -116,7 +116,7 @@ void main() {
       days: 2,
     );
     final json =
-        jsonDecode(HomeWidgetData.encode(days, selfName: 'Banu Kaya'))
+        jsonDecode(HomeWidgetData.encode(days, selfName: 'Banu'))
             as Map<String, Object?>;
     expect(json['self'], 'Banu');
     final list = json['days']! as List;
@@ -142,5 +142,10 @@ void main() {
       'n': <Object>[],
       't': <Object>[],
     });
+  });
+
+  test('kısa adlar: aynı ilk ad soyad harfiyle', () {
+    final names = HomeWidgetData.shortNames(people);
+    expect(names.values, containsAll(['Ayşe Y.', 'Ayşe D.', 'Banu']));
   });
 }
