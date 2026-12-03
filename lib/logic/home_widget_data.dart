@@ -12,6 +12,7 @@ class WidgetDay {
     this.techs = const [],
     this.dayShifts = const [],
     this.myShift,
+    this.myDayShift,
   });
 
   final DateTime date;
@@ -28,9 +29,13 @@ class WidgetDay {
   /// 7A ve ek mesai: "Nur", "Gül 19A".
   final List<String> dayShifts;
 
-  /// "Sen kimsin?" seçilen kişinin o günkü vardiyası (24, 16A, 7A…); yoksa
-  /// null.
+  /// "Sen kimsin?" seçilen kişinin o günkü nöbeti (24, 16A, 16B, koltuk
+  /// dolduran özel mesai); nöbette değilse null.
   final String? myShift;
+
+  /// Kişi nöbette değil de gündüz çalışıyorsa (7A, ek mesai) kodu. Widget
+  /// bunu "Nöbettesin" saymaz.
+  final String? myDayShift;
 
   Map<String, Object?> toJson() => {
     'd':
@@ -42,6 +47,7 @@ class WidgetDay {
     't': techs,
     'a': dayShifts,
     if (myShift != null) 'm': myShift,
+    if (myDayShift != null) 'g': myDayShift,
   };
 }
 
@@ -119,15 +125,18 @@ class HomeWidgetData {
             }
           }
           final dayShifts = <String>[];
+          final daytime = <String>{};
           final seven = cache[(plan.year, plan.month)] ??= dayShiftsOf(plan);
           for (final s in seven) {
             if (s.day != date.day || shifts.containsKey(s.personId)) continue;
             shifts[s.personId] = '7A';
+            daytime.add(s.personId);
             dayShifts.add(name(s.personId));
           }
           for (final e in (a?.extraShifts ?? const {}).entries) {
             if (shifts.containsKey(e.key)) continue;
             shifts[e.key] = e.value;
+            daytime.add(e.key);
             dayShifts.add(label(e.key, e.value));
           }
           return WidgetDay(
@@ -136,7 +145,10 @@ class HomeWidgetData {
             nurses: nurses,
             techs: techs,
             dayShifts: dayShifts,
-            myShift: selfId == null ? null : shifts[selfId],
+            myShift: selfId == null || daytime.contains(selfId)
+                ? null
+                : shifts[selfId],
+            myDayShift: daytime.contains(selfId) ? shifts[selfId] : null,
           );
         }(),
     ];

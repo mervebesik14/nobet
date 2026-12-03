@@ -317,16 +317,18 @@ List<(String, List<_Who>)> _groups(DayOverview d) {
   ];
 }
 
+/// Kişi o gün nöbette mi (24 / 16A / 16B / özel mesai koltuğu)? 7A ve ek
+/// mesai nöbet sayılmaz ([_myDayShift]).
 bool _onDuty(DayOverview d, String? self) =>
     self != null &&
-    [
-      ...d.nurseIds,
-      ?d.techId,
-      ?d.tech16bId,
-      ...d.extraTechIds,
-      ...d.dayShiftIds,
-      ...d.extraShifts.keys,
-    ].contains(self);
+    [...d.nurseIds, ?d.techId, ?d.tech16bId, ...d.extraTechIds].contains(self);
+
+/// Kişi o gün nöbette değil de gündüz çalışıyorsa kodu ("7A", ek mesai adı).
+String? _myDayShift(DayOverview d, String? self) {
+  if (self == null || _onDuty(d, self)) return null;
+  if (d.dayShiftIds.contains(self)) return '7A';
+  return d.extraShifts[self];
+}
 
 /// Bugün: marka degradeli büyük kart, kişiler avatarlarıyla.
 class _DayHero extends StatelessWidget {
@@ -404,7 +406,10 @@ class _DayHero extends StatelessWidget {
                   ),
                 ),
               ),
-              if (onDuty) const _OnDutyBadge(),
+              if (onDuty)
+                const _OnDutyBadge()
+              else if (_myDayShift(day, self) case final code?)
+                _OnDutyBadge(dayShift: code),
             ],
           ),
           const SizedBox(height: 14),
@@ -542,7 +547,10 @@ class _DayCompact extends StatelessWidget {
                       style: muted,
                     ),
                   ),
-                  if (_onDuty(day, self)) const _OnDutyBadge(light: true),
+                  if (_onDuty(day, self))
+                    const _OnDutyBadge(light: true)
+                  else if (_myDayShift(day, self) case final code?)
+                    _OnDutyBadge(light: true, dayShift: code),
                 ],
               ),
               const SizedBox(height: 10),
@@ -693,19 +701,28 @@ class _MiniAvatar extends StatelessWidget {
   );
 }
 
-/// "Nöbettesin" rozeti: parlak, gölgeli.
+/// "Nöbettesin" rozeti: parlak, gölgeli. [dayShift] verilirse gündüz
+/// çalışma ("Bugün 7A"), turuncu ve güneşli.
 class _OnDutyBadge extends StatelessWidget {
-  const _OnDutyBadge({this.light = false});
+  const _OnDutyBadge({this.light = false, this.dayShift});
 
   final bool light;
+  final String? dayShift;
 
   @override
   Widget build(BuildContext context) {
-    const gold = Color(0xFFFFC94D);
+    final day = dayShift != null;
+    final gold = day ? const Color(0xFFFFA94D) : const Color(0xFFFFC94D);
+    final ink = day ? const Color(0xFF5A2E00) : const Color(0xFF5A3D00);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFFFFE08A), gold]),
+        gradient: LinearGradient(
+          colors: [
+            day ? const Color(0xFFFFD29A) : const Color(0xFFFFE08A),
+            gold,
+          ],
+        ),
         borderRadius: BorderRadius.circular(99),
         boxShadow: [
           BoxShadow(
@@ -715,15 +732,20 @@ class _OnDutyBadge extends StatelessWidget {
           ),
         ],
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.local_hospital, size: 13, color: Color(0xFF5A3D00)),
-          SizedBox(width: 4),
+          Icon(
+            day ? Icons.wb_sunny_rounded : Icons.local_hospital,
+            size: 13,
+            color: ink,
+          ),
+          const SizedBox(width: 4),
           Text(
-            'Nöbettesin',
+            // Yarın kartında (light) yalnız kod.
+            day ? (light ? '$dayShift' : 'Bugün $dayShift') : 'Nöbettesin',
             style: TextStyle(
-              color: Color(0xFF5A3D00),
+              color: ink,
               fontWeight: FontWeight.w800,
               fontSize: 12,
             ),

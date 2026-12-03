@@ -62,7 +62,7 @@ void main() {
     expect(days.last.hasRoster, isFalse);
   });
 
-  test('7A ve ek mesai benim vardiyam olarak', () {
+  test('7A ve ek mesai nöbet değil, gündüz vardiyası', () {
     List<WidgetDay> f(String id) => HomeWidgetData.build(
       from: DateTime(2026, 12, 31),
       plans: plans,
@@ -71,9 +71,15 @@ void main() {
       selfId: id,
       days: 1,
     );
-    expect(f('n').single.myShift, '7A');
-    expect(f('c').single.myShift, '4A');
+    // 7A ve ek mesai nöbet sayılmaz: ayrı alanda.
+    expect(f('n').single.myShift, isNull);
+    expect(f('n').single.myDayShift, '7A');
+    expect(f('c').single.myShift, isNull);
+    expect(f('c').single.myDayShift, '4A');
     expect(f('u').single.myShift, '16B');
+    expect(f('u').single.myDayShift, isNull);
+    expect(f('n').single.toJson(), containsPair('g', '7A'));
+    expect(f('n').single.toJson().containsKey('m'), isFalse);
   });
 
   test('JSON', () {

@@ -743,6 +743,35 @@ void main() {
     });
   });
 
+  testWidgets('Bugün kartı: 7A çalışan "Nöbettesin" değil "Bugün 7A" görür', (
+    tester,
+  ) async {
+    await seed(
+      _team,
+      const MonthPlan(
+        year: 2026,
+        month: 10,
+        assignments: {
+          30: DayAssignment(day: 30, nurseIds: ['n1', 'n2'], techId: 't1'),
+          31: DayAssignment(day: 31, nurseIds: ['n3', 'n4'], techId: 't3'),
+        },
+        techDayShifts: {
+          't2': [30, 31],
+        },
+      ),
+    );
+    await boxes.meta.put('selfPersonId', 't2');
+    await pumpPage(tester, today: DateTime(2026, 10, 30));
+    final card = find.byKey(const ValueKey('today-card'));
+    expect(
+      find.descendant(of: card, matching: find.text('Bugün 7A')),
+      findsOneWidget,
+    );
+    expect(find.text('Nöbettesin'), findsNothing);
+    // Yarın kartında yalnız kod.
+    expect(find.text('7A'), findsWidgets);
+  });
+
   testWidgets('Bugün kartı: bugünün ve yarının nöbetçileri, ay geçişi', (
     tester,
   ) async {

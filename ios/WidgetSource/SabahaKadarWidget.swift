@@ -15,7 +15,10 @@ struct WidgetDayData: Decodable {
   let n: [String]
   let t: [String]
   let a: [String]
+  /// Nöbet (24, 16A, 16B…); 7A / ek mesai değil.
   let m: String?
+  /// Nöbette değil, gündüz çalışıyor (7A, ek mesai).
+  let g: String?
 }
 
 struct WidgetPayload: Decodable {
@@ -64,9 +67,9 @@ struct DutyProvider: TimelineProvider {
     DutyEntry(
       date: Date(),
       today: WidgetDayData(
-        d: "", r: true, n: ["Ayşe", "Banu"], t: ["Ali"], a: ["Nur"], m: nil),
+        d: "", r: true, n: ["Ayşe", "Banu"], t: ["Ali"], a: ["Nur"], m: nil, g: nil),
       tomorrow: WidgetDayData(
-        d: "", r: true, n: ["Cemile", "Derya"], t: ["Can"], a: [], m: nil),
+        d: "", r: true, n: ["Cemile", "Derya"], t: ["Can"], a: [], m: nil, g: nil),
       selfName: nil, hasData: true)
   }
 
@@ -201,18 +204,31 @@ struct DutyList: View {
   }
 }
 
+/// "Nöbettesin · 24" (altın) ya da gündüz çalışıyorsa "Bugün 7A" (turuncu).
 struct MeBadge: View {
   let text: String
+  var daytime: Bool = false
+
   var body: some View {
     HStack(spacing: 3) {
-      Image(systemName: "star.fill").font(.system(size: 8, weight: .heavy))
+      Image(systemName: daytime ? "sun.max.fill" : "star.fill")
+        .font(.system(size: 8, weight: .heavy))
       Text(text).font(rounded(11, .heavy))
     }
     .foregroundColor(navyBottom)
     .padding(.horizontal, 8)
     .padding(.vertical, 3)
-    .background(Capsule().fill(gold))
+    .background(Capsule().fill(daytime ? dayTint : gold))
     .lineLimit(1)
+  }
+}
+
+/// Bugün için rozet: nöbetteyse "Nöbettesin", gündüz çalışıyorsa "Bugün 7A".
+@ViewBuilder func todayBadge(_ day: WidgetDayData?) -> some View {
+  if let m = day?.m {
+    MeBadge(text: "Nöbettesin · \(m)")
+  } else if let g = day?.g {
+    MeBadge(text: "Bugün \(g)", daytime: true)
   }
 }
 
@@ -229,10 +245,14 @@ struct DayPanel: View {
           .font(rounded(10, .heavy))
           .kerning(1.2)
           .foregroundColor(highlight ? gold : .white.opacity(0.6))
-        if highlight, let m = day?.m {
+        if let m = day?.m {
           Text("· SEN \(m)")
             .font(rounded(10, .heavy))
             .foregroundColor(gold)
+        } else if let g = day?.g {
+          Text("· SEN \(g)")
+            .font(rounded(10, .heavy))
+            .foregroundColor(dayTint)
         }
       }
       DutyList(day: day, size: 13, showDayShift: true)
@@ -273,6 +293,8 @@ struct SabahaKadarWidgetView: View {
       VStack(alignment: .leading, spacing: 1) {
         if let me = entry.today?.m {
           Text("Bugün nöbettesin · \(me)").font(.headline)
+        } else if let g = entry.today?.g {
+          Text("Bugün \(g) çalışıyorsun").font(.headline)
         } else {
           Text("Bugün nöbetçiler").font(.headline)
         }
@@ -281,6 +303,8 @@ struct SabahaKadarWidgetView: View {
     case .accessoryInline:
       if let me = entry.today?.m {
         Text("Bugün nöbettesin · \(me)")
+      } else if let g = entry.today?.g {
+        Text("Bugün \(g) çalışıyorsun")
       } else {
         Text(names(entry.today))
       }
@@ -293,7 +317,7 @@ struct SabahaKadarWidgetView: View {
             .font(.system(size: 13, weight: .semibold))
             .foregroundColor(gold)
         }
-        if let me = entry.today?.m { MeBadge(text: "Nöbettesin · \(me)") }
+        todayBadge(entry.today)
         DutyList(day: entry.today, size: 14, showDayShift: false)
         Spacer(minLength: 0)
         if !entry.hasData {
@@ -306,8 +330,8 @@ struct SabahaKadarWidgetView: View {
         HStack(alignment: .center) {
           DateHeader(date: entry.date, big: 26)
           Spacer(minLength: 4)
-          if let me = entry.today?.m {
-            MeBadge(text: "Nöbettesin · \(me)")
+          if entry.today?.m != nil || entry.today?.g != nil {
+            todayBadge(entry.today)
           } else {
             Image(systemName: "moon.stars.fill")
               .font(.system(size: 14, weight: .semibold))
