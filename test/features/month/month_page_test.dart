@@ -290,6 +290,61 @@ void main() {
     expect(boxes.monthPlans.get('2026-10')!.annualLeaveOf('t1'), [6, 7, 8, 9]);
   });
 
+  testWidgets('izin çakışması: aynı roldeki izinler ve sınır, harita', (
+    tester,
+  ) async {
+    await seed(
+      _team,
+      const MonthPlan(
+        year: 2026,
+        month: 10,
+        annualLeave: {
+          't2': [7, 8],
+        },
+      ),
+    );
+    await boxes.meta.put('leaveLimit.radiologyTech', 1);
+    await pumpPage(tester);
+    await tester.tap(find.text('Ali'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Yıllık izin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yıllık izin'));
+    await tester.pumpAndSettle();
+    // Takvimde Burak'ın izinli olduğu günlerde rozet.
+    expect(find.byKey(const ValueKey('others-leave-7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('others-leave-6')), findsNothing);
+
+    await tester.tap(find.text('6'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('9'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('İzin ekle'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('leave-clash')), findsOneWidget);
+    expect(find.text('İzin sınırı aşılıyor'), findsOneWidget);
+    expect(
+      find.textContaining('7–8 Ekim: Burak (Y.İ.) de izinde'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Sınır aşılıyor: 7, 8 Ekim'), findsOneWidget);
+    await tester.tap(find.text('Yine de ekle'));
+    await tester.pumpAndSettle();
+    expect(boxes.monthPlans.get('2026-10')!.annualLeaveOf('t1'), [6, 7, 8, 9]);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('open-leave-map')));
+    await tester.tap(find.byKey(const ValueKey('open-leave-map')));
+    await tester.pumpAndSettle();
+    expect(find.text('İzin haritası'), findsOneWidget);
+    expect(find.byKey(const ValueKey('leave-map-over')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('leave-day-10-8')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('leave-day-10-8')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('leave-day-sheet')), findsOneWidget);
+    expect(find.text('Radyoloji Teknikeri · Yıllık izin'), findsNWidgets(2));
+  });
+
   testWidgets('Şua izni ayrı sekmede tutulur, yıllık izinden bağımsız', (
     tester,
   ) async {

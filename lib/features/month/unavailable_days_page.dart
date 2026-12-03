@@ -7,6 +7,9 @@ import '../../models/models.dart';
 import '../../data/providers.dart';
 import '../../logic/leave_balance.dart';
 import '../../logic/leave_impact.dart';
+import '../../logic/leave_overlap.dart';
+import '../people/leave_limits.dart';
+import '../people/leave_map_page.dart';
 import '../people/people_controller.dart';
 import '../roster/what_if_page.dart';
 import 'sick_shift_action.dart';
@@ -350,6 +353,24 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
     );
   }
 
+  /// Seçilen aralıkta (ay sınırını aşsa da) aynı roldeki başkalarının
+  /// izinleriyle çakışma.
+  LeaveClashReport _clashes(MonthPlan plan, DateTime s, DateTime e) {
+    final plans = [
+      for (final p in ref.read(monthPlanRepositoryProvider).getAll())
+        if (p.year != plan.year || p.month != plan.month) p,
+      plan,
+    ];
+    return LeaveOverlap.clashes(
+      personId: person.id,
+      start: s,
+      end: e,
+      plans: plans,
+      people: ref.read(peopleProvider),
+      limit: ref.read(leaveLimitsProvider)[person.role] ?? 0,
+    );
+  }
+
   /// Seçilen aralığın bu aya düşen günlerinden kişinin listede nöbeti
   /// olanlar.
   List<int> _shiftDaysIn(MonthPlan plan, DateTime s, DateTime e) {
@@ -463,9 +484,15 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
     }
   }
 
-  /// Etkisi gösterilir; "Yine de ekle" denirse true.
-  Future<bool> _confirmImpact(LeaveImpactReport impact) async {
-    final problem = impact.verdict == LeaveVerdict.problem;
+  /// Etkisi ve çakışmalar gösterilir; "Yine de ekle" denirse true.
+  Future<bool> _confirmImpact(
+    LeaveImpactReport? impact,
+    LeaveClashReport clash,
+  ) async {
+    final problem = impact?.verdict == LeaveVerdict.problem || clash.overLimit;
+    final impactLines = impact == null || impact.verdict == LeaveVerdict.ok
+        ? const <String>[]
+        : impact.lines;
     final scheme = Theme.of(context).colorScheme;
     final go = await showDialog<bool>(
       context: context,
@@ -475,7 +502,15 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
           problem ? Icons.error_outline : Icons.info_outline,
           color: problem ? scheme.error : scheme.primary,
         ),
-        title: Text(problem ? 'Bu izin listeyi zorlar' : 'İzinden önce bakın'),
+        title: Text(
+          clash.overLimit
+              ? 'İzin sınırı aşılıyor'
+              : problem
+              ? 'Bu izin listeyi zorlar'
+              : impactLines.isEmpty
+              ? 'İzin çakışıyor'
+              : 'İzinden önce bakın',
+        ),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -483,7 +518,31 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
             children: [
               Text('${person.name} · ${type.label}'),
               const SizedBox(height: 8),
-              for (final l in impact.lines)
+              if (!clash.isEmpty) ...[
+                Text(
+                  'Çakışan izinler',
+                  key: const ValueKey('leave-clash'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                for (final l in clash.lines)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '• $l',
+                      style: l.startsWith('Sınır')
+                          ? TextStyle(color: scheme.error)
+                          : null,
+                    ),
+                  ),
+                if (impactLines.isNotEmpty) const SizedBox(height: 8),
+              ],
+              if (impactLines.isNotEmpty && !clash.isEmpty)
+                Text(
+                  'Listeye etkisi',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              for (final l in impactLines)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text('• $l'),
@@ -545,6 +604,19 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
     final start = _rangeStart;
     final canAdd = !locked && start != null;
     final dayMonth = DateFormat('d MMMM', 'tr_TR');
+    // Aynı roldeki başkalarının bu ayki izinleri: gün → izinli sayısı.
+    final othersOnLeave = {
+      for (final e in LeaveOverlap.byDay(
+        plans: [plan],
+        from: firstDay,
+        to: lastDay,
+        people: [
+          for (final p in ref.watch(peopleProvider))
+            if (p.role == person.role && p.id != person.id) p,
+        ],
+      ).entries)
+        e.key.day: e.value.length,
+    };
 
     String rangeText(int a, int b) =>
         a == b ? '$a $monthName' : '$a–$b $monthName';
@@ -565,11 +637,11 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
       final sickShifts = type == LeaveType.sick
           ? _shiftDaysIn(plan, s, e)
           : const <int>[];
-      if (impact != null &&
-          impact.verdict != LeaveVerdict.ok &&
-          !await _confirmImpact(impact)) {
-        return;
-      }
+      final clash = type == LeaveType.sick ? null : _clashes(plan, s, e);
+      final ask =
+          (impact != null && impact.verdict != LeaveVerdict.ok) ||
+          (clash != null && !clash.isEmpty);
+      if (ask && !await _confirmImpact(impact, clash!)) return;
       final skipped = await controller.addLeaveDates(person.id, type, s, e);
       if (!context.mounted) return;
       setState(() {
@@ -669,6 +741,31 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
                   }
                 }),
           calendarBuilders: CalendarBuilders(
+            // Aynı roldeki başkalarının izinli olduğu günlerde sayı rozeti.
+            markerBuilder: (context, day, _) {
+              final n = othersOnLeave[day.day];
+              if (n == null) return null;
+              return Positioned(
+                right: 2,
+                top: 2,
+                child: Container(
+                  key: ValueKey('others-leave-${day.day}'),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: scheme.tertiary,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$n',
+                    style: TextStyle(
+                      color: scheme.onTertiary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              );
+            },
             // Kayıtlı izin günleri her zaman izin renginde; seçim aralığı
             // yalnızca henüz kaydedilmemiş günlerde görünür.
             prioritizedBuilder: (context, day, _) => days.contains(day.day)
@@ -705,7 +802,31 @@ class _LeaveEditorState extends ConsumerState<_LeaveEditor> {
           ],
         ),
         const SizedBox(height: 8),
-        _Legend(items: [(scheme.leaveInk(type), type.label)]),
+        _Legend(
+          items: [
+            (scheme.leaveInk(type), type.label),
+            if (othersOnLeave.isNotEmpty)
+              (
+                scheme.tertiary,
+                'Rozet: o gün izinli diğer '
+                    '${person.role == Role.nurse ? 'hemşireler' : 'teknikerler'}',
+              ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('open-leave-map'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    LeaveMapPage(year: plan.year, role: person.role),
+              ),
+            ),
+            icon: const Icon(Icons.grid_view_outlined),
+            label: const Text('İzin haritası'),
+          ),
+        ),
         if (days.isNotEmpty) ...[
           const Divider(height: 32),
           Text(
@@ -827,7 +948,7 @@ class _Legend extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(label),
+        Flexible(child: Text(label)),
       ],
     );
     return Wrap(

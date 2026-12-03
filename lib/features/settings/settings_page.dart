@@ -12,6 +12,7 @@ import '../../models/models.dart';
 import '../month/recurring_requests_page.dart';
 import '../month/sick_shift_action.dart';
 import 'pair_rules_page.dart';
+import '../people/leave_limits.dart';
 import '../../shared/notification_service.dart';
 import '../../shared/platform_services.dart';
 import '../../shared/widgets/brand_widgets.dart';
@@ -175,6 +176,23 @@ class SettingsPage extends ConsumerWidget {
                   ),
                 ),
               ),
+              for (final r in Role.values)
+                _NumberSetting(
+                  title: r == Role.nurse
+                      ? 'Aynı gün en fazla izinli hemşire'
+                      : 'Aynı gün en fazla izinli tekniker',
+                  subtitle: (ref.watch(leaveLimitsProvider)[r] ?? 0) == 0
+                      ? 'Sınır yok. İzin eklerken çakışan izinler yine '
+                            'gösterilir.'
+                      : 'Aşılırsa izin eklerken uyarı çıkar; izin '
+                            'haritasında kırmızı.',
+                  value: ref.watch(leaveLimitsProvider)[r] ?? 0,
+                  min: 0,
+                  max: 20,
+                  format: (v) => v == 0 ? 'Yok' : '${v.toInt()}',
+                  onChanged: (v) =>
+                      ref.read(leaveLimitsProvider.notifier).set(r, v.toInt()),
+                ),
               ListTile(
                 key: const ValueKey('sick-action'),
                 title: const Text('Rapor girilince nöbetleri'),

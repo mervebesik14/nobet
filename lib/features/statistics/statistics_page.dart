@@ -23,6 +23,7 @@ import '../../shared/widgets/pdf_preview_page.dart';
 import '../../shared/widgets/brand_widgets.dart';
 import '../holidays/holidays_controller.dart';
 import '../people/leave_balance_provider.dart';
+import '../people/leave_map_page.dart';
 import '../people/people_controller.dart';
 import 'monthly_comparison.dart';
 import 'person_report_pdf.dart';
@@ -514,6 +515,20 @@ extension on _StatisticsPageState {
       const PillHeader('İzinler', end: 'Yıl içi'),
       GroupCard(
         children: [
+          ListTile(
+            key: const ValueKey('leave-map'),
+            leading: const Icon(Icons.grid_view_outlined),
+            title: const Text('İzin haritası'),
+            subtitle: const Text(
+              'Yılın her günü kaç kişi izinli; çakışan izinler.',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => LeaveMapPage(year: _year),
+              ),
+            ),
+          ),
           for (final p in people)
             () {
               final l = leaves[p.id] ?? const YearLeaves(days: {}, counts: {});
