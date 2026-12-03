@@ -142,8 +142,13 @@ struct DateHeader: View {
 }
 
 /// Renkli daire içinde rol simgesi ve adlar.
+/// Radyasyon işareti (SF Symbols'ta yok; metin karakteri, emoji değil).
+private let radiationGlyph = "\u{2622}\u{FE0E}"
+
 struct RoleRow: View {
-  let icon: String
+  /// SF Symbol adı; [glyph] verilirse onun yerine metin karakteri çizilir.
+  var icon: String = ""
+  var glyph: String? = nil
   let tint: Color
   let text: String
   let size: CGFloat
@@ -152,9 +157,15 @@ struct RoleRow: View {
     HStack(alignment: .center, spacing: 6) {
       ZStack {
         Circle().fill(tint.opacity(0.25))
-        Image(systemName: icon)
-          .font(.system(size: size * 0.62, weight: .bold))
-          .foregroundColor(tint)
+        if let glyph = glyph {
+          Text(glyph)
+            .font(.system(size: size * 0.8, weight: .bold))
+            .foregroundColor(tint)
+        } else {
+          Image(systemName: icon)
+            .font(.system(size: size * 0.62, weight: .bold))
+            .foregroundColor(tint)
+        }
       }
       .frame(width: size + 6, height: size + 6)
       Text(text)
@@ -177,12 +188,12 @@ struct DutyList: View {
       if let day = day, day.r {
         if !day.n.isEmpty {
           RoleRow(
-            icon: "cross.case.fill", tint: nurseTint,
+            icon: "waveform.path.ecg", tint: nurseTint,
             text: day.n.joined(separator: ", "), size: size)
         }
         if !day.t.isEmpty {
           RoleRow(
-            icon: "waveform.path.ecg", tint: techTint,
+            glyph: radiationGlyph, tint: techTint,
             text: day.t.joined(separator: ", "), size: size)
         }
         if showDayShift && !day.a.isEmpty {
@@ -313,11 +324,11 @@ struct SabahaKadarWidgetView: View {
     }
     var names = Text("")
     if !day.n.isEmpty {
-      names = names + Text("  ") + Text(Image(systemName: "cross.case.fill"))
+      names = names + Text("  ") + Text(Image(systemName: "waveform.path.ecg"))
         + Text(" " + day.n.joined(separator: ", "))
     }
     if !day.t.isEmpty {
-      names = names + Text("  ") + Text(Image(systemName: "waveform.path.ecg"))
+      names = names + Text("  ") + Text(radiationGlyph)
         + Text(" " + day.t.joined(separator: ", "))
     }
     if day.n.isEmpty && day.t.isEmpty { names = Text("  Nöbetçi yok") }
