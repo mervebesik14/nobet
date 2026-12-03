@@ -275,31 +275,86 @@ struct SabahaKadarWidgetView: View {
   @Environment(\.widgetFamily) var family
   let entry: DutyEntry
 
+  private var isLockScreen: Bool {
+    family == .accessoryRectangular || family == .accessoryCircular
+      || family == .accessoryInline
+  }
+
   var body: some View {
-    content.containerBackground(for: .widget) {
-      ZStack(alignment: .topTrailing) {
-        LinearGradient(colors: [navyTop, navyBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-        Circle()
-          .fill(Color.white.opacity(0.06))
-          .frame(width: 120, height: 120)
-          .offset(x: 40, y: -50)
+    if isLockScreen {
+      // Kilit ekranında sistem tek renge boyar; zemin yarı saydam cam panel.
+      content.containerBackground(for: .widget) { AccessoryWidgetBackground() }
+    } else {
+      content.containerBackground(for: .widget) {
+        ZStack(alignment: .topTrailing) {
+          LinearGradient(
+            colors: [navyTop, navyBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+          Circle()
+            .fill(Color.white.opacity(0.06))
+            .frame(width: 120, height: 120)
+            .offset(x: 40, y: -50)
+        }
       }
     }
+  }
+
+  /// Kilit ekranı satırı: "Bugün ✚ Ayşe, Banu ∿ Ali" (kendi vardiyan önde).
+  private func lockLine(_ title: String, _ day: WidgetDayData?) -> Text {
+    var t = Text(title).font(.system(size: 12, weight: .heavy))
+    if let m = day?.m {
+      t = t + Text(" ") + Text(Image(systemName: "star.fill")) + Text(" Sen \(m)")
+        .font(.system(size: 12, weight: .heavy))
+    } else if let g = day?.g {
+      t = t + Text(" ") + Text(Image(systemName: "sun.max.fill")) + Text(" Sen \(g)")
+        .font(.system(size: 12, weight: .heavy))
+    }
+    guard let day = day, day.r else {
+      return t + Text("  Liste yok").font(.system(size: 12, weight: .medium))
+    }
+    var names = Text("")
+    if !day.n.isEmpty {
+      names = names + Text("  ") + Text(Image(systemName: "cross.case.fill"))
+        + Text(" " + day.n.joined(separator: ", "))
+    }
+    if !day.t.isEmpty {
+      names = names + Text("  ") + Text(Image(systemName: "waveform.path.ecg"))
+        + Text(" " + day.t.joined(separator: ", "))
+    }
+    if day.n.isEmpty && day.t.isEmpty { names = Text("  Nöbetçi yok") }
+    return t + names.font(.system(size: 12, weight: .medium))
   }
 
   @ViewBuilder var content: some View {
     switch family {
     case .accessoryRectangular:
-      VStack(alignment: .leading, spacing: 1) {
-        if let me = entry.today?.m {
-          Text("Bugün nöbettesin · \(me)").font(.headline)
-        } else if let g = entry.today?.g {
-          Text("Bugün \(g) çalışıyorsun").font(.headline)
-        } else {
-          Text("Bugün nöbetçiler").font(.headline)
-        }
-        Text(names(entry.today)).font(.caption).lineLimit(2)
+      VStack(alignment: .leading, spacing: 3) {
+        lockLine("Bugün", entry.today)
+          .lineLimit(2)
+          .minimumScaleFactor(0.75)
+          .widgetAccentable()
+        lockLine("Yarın", entry.tomorrow)
+          .lineLimit(2)
+          .minimumScaleFactor(0.75)
+          .opacity(0.85)
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    case .accessoryCircular:
+      VStack(spacing: -1) {
+        if let m = entry.today?.m {
+          Text("NÖBET").font(.system(size: 8, weight: .heavy))
+          Text(m).font(rounded(19, .bold)).minimumScaleFactor(0.6)
+        } else if let g = entry.today?.g {
+          Image(systemName: "sun.max.fill").font(.system(size: 9, weight: .bold))
+          Text(g).font(rounded(19, .bold)).minimumScaleFactor(0.6)
+        } else if let m = entry.tomorrow?.m {
+          Text("YARIN").font(.system(size: 8, weight: .heavy))
+          Text(m).font(rounded(19, .bold)).minimumScaleFactor(0.6)
+        } else {
+          Image(systemName: "moon.stars.fill").font(.system(size: 9, weight: .bold))
+          Text(dayNumber.string(from: entry.date)).font(rounded(20, .bold))
+        }
+      }
+      .widgetAccentable()
     case .accessoryInline:
       if let me = entry.today?.m {
         Text("Bugün nöbettesin · \(me)")
@@ -362,6 +417,8 @@ struct SabahaKadarWidget: Widget {
     }
     .configurationDisplayName("Nöbetçiler")
     .description("Bugün ve yarın kim nöbette; nöbetteysen \"Nöbettesin\".")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies([
+      .systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline,
+    ])
   }
 }
