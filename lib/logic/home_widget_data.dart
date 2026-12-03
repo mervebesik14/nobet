@@ -3,6 +3,28 @@ import 'dart:convert';
 import '../models/models.dart';
 import 'day_shift_planner.dart';
 
+/// Widget'ta bir kişi: kısa ad ve vardiya kodu (24 ise null).
+class WidgetPerson {
+  const WidgetPerson(this.name, [this.code]);
+
+  final String name;
+
+  /// "16A", "16B", "7A", özel mesai adı; 24 nöbette null.
+  final String? code;
+
+  Map<String, Object?> toJson() => {'p': name, 'c': ?code};
+
+  @override
+  bool operator ==(Object other) =>
+      other is WidgetPerson && other.name == name && other.code == code;
+
+  @override
+  int get hashCode => Object.hash(name, code);
+
+  @override
+  String toString() => code == null ? name : '$name $code';
+}
+
 /// Ana ekran widget'ında bir gün.
 class WidgetDay {
   const WidgetDay({
@@ -10,7 +32,6 @@ class WidgetDay {
     required this.hasRoster,
     this.nurses = const [],
     this.techs = const [],
-    this.dayShifts = const [],
     this.myShift,
     this.myDayShift,
   });
@@ -20,14 +41,13 @@ class WidgetDay {
   /// O ayın listesi var mı?
   final bool hasRoster;
 
-  /// Nöbetçi hemşireler: "Ayşe", "Banu 16A" (24 kodsuz).
-  final List<String> nurses;
+  /// O gün çalışan hemşireler: önce nöbet (24, 16A, özel mesai), sonra 7A
+  /// ve ek mesai; her biri kendi koduyla.
+  final List<WidgetPerson> nurses;
 
-  /// Nöbetçi teknikerler: "Ali", "Can 16B".
-  final List<String> techs;
-
-  /// 7A ve ek mesai: "Nur", "Gül 19A".
-  final List<String> dayShifts;
+  /// O gün çalışan teknikerler: 24, 16A, fazla kişi, 16B, sonra 7A ve ek
+  /// mesai.
+  final List<WidgetPerson> techs;
 
   /// "Sen kimsin?" seçilen kişinin o günkü nöbeti (24, 16A, 16B, koltuk
   /// dolduran özel mesai); nöbette değilse null.
@@ -43,9 +63,8 @@ class WidgetDay {
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}',
     'r': hasRoster,
-    'n': nurses,
-    't': techs,
-    'a': dayShifts,
+    'n': [for (final p in nurses) p.toJson()],
+    't': [for (final p in techs) p.toJson()],
     if (myShift != null) 'm': myShift,
     if (myDayShift != null) 'g': myDayShift,
   };
@@ -90,9 +109,10 @@ class HomeWidgetData {
           return f;
         }(),
     };
+    final roles = {for (final p in people) p.id: p.role};
     String name(String id) => names[id] ?? '?';
-    String label(String id, String code) =>
-        code == '24' ? name(id) : '${name(id)} $code';
+    WidgetPerson person(String id, String code) =>
+        WidgetPerson(name(id), code == '24' ? null : code);
 
     final cache = <(int, int), List<DayShift>>{};
     return [
@@ -108,43 +128,45 @@ class HomeWidgetData {
           String seatCode(String id) =>
               a?.customShifts[id] ??
               (a?.shift16aIds.contains(id) ?? false ? '16A' : '24');
-          final nurses = <String>[];
-          final techs = <String>[];
+          final nurses = <WidgetPerson>[];
+          final techs = <WidgetPerson>[];
           if (a != null) {
             for (final id in a.nurseIds) {
               shifts[id] = seatCode(id);
-              nurses.add(label(id, shifts[id]!));
+              nurses.add(person(id, shifts[id]!));
             }
             for (final id in [?a.techId, ...a.extraTechIds]) {
               shifts[id] = seatCode(id);
-              techs.add(label(id, shifts[id]!));
+              techs.add(person(id, shifts[id]!));
             }
             if (a.tech16bId case final id?) {
               shifts[id] = '16B';
-              techs.add(label(id, '16B'));
+              techs.add(person(id, '16B'));
             }
           }
-          final dayShifts = <String>[];
+          // 7A ve ek mesai: kişinin kendi grubunun sonunda.
           final daytime = <String>{};
+          void addDaytime(String id, String code) {
+            if (shifts.containsKey(id)) return;
+            shifts[id] = code;
+            daytime.add(id);
+            (roles[id] == Role.radiologyTech ? techs : nurses).add(
+              person(id, code),
+            );
+          }
+
           final seven = cache[(plan.year, plan.month)] ??= dayShiftsOf(plan);
           for (final s in seven) {
-            if (s.day != date.day || shifts.containsKey(s.personId)) continue;
-            shifts[s.personId] = '7A';
-            daytime.add(s.personId);
-            dayShifts.add(name(s.personId));
+            if (s.day == date.day) addDaytime(s.personId, '7A');
           }
           for (final e in (a?.extraShifts ?? const {}).entries) {
-            if (shifts.containsKey(e.key)) continue;
-            shifts[e.key] = e.value;
-            daytime.add(e.key);
-            dayShifts.add(label(e.key, e.value));
+            addDaytime(e.key, e.value);
           }
           return WidgetDay(
             date: date,
             hasRoster: true,
             nurses: nurses,
             techs: techs,
-            dayShifts: dayShifts,
             myShift: selfId == null || daytime.contains(selfId)
                 ? null
                 : shifts[selfId],

@@ -14,6 +14,7 @@ void main() {
     Person(id: 't', name: 'Ali Can', role: Role.radiologyTech),
     Person(id: 'u', name: 'Umut', role: Role.radiologyTech),
     Person(id: 'v', name: 'Veli', role: Role.radiologyTech),
+    Person(id: 'w', name: 'Zeki', role: Role.radiologyTech),
   ];
 
   final plans = [
@@ -39,6 +40,8 @@ void main() {
     DayShift(day: 31, personId: 'n', hours: 7, isSubstitute: false),
     // Nöbetteki kişinin 7A'sı yazılmaz.
     DayShift(day: 31, personId: 'a', hours: 7, isSubstitute: false),
+    // Teknikerin 7A'sı tekniker grubunda.
+    DayShift(day: 31, personId: 'w', hours: 7, isSubstitute: false),
   ];
 
   test('günler, kodlar, kısa adlar, benim vardiyam', () {
@@ -53,9 +56,18 @@ void main() {
     expect(days, hasLength(2));
     final d = days.first;
     expect(d.hasRoster, isTrue);
-    expect(d.nurses, ['Ayşe Y.', 'Banu 16A']);
-    expect(d.techs, ['Ali', 'Veli 19A', 'Umut 16B']);
-    expect(d.dayShifts, ['Nur', 'Ayşe D. 4A']);
+    expect(d.nurses, const [
+      WidgetPerson('Ayşe Y.'),
+      WidgetPerson('Banu', '16A'),
+      WidgetPerson('Nur', '7A'),
+      WidgetPerson('Ayşe D.', '4A'),
+    ]);
+    expect(d.techs, const [
+      WidgetPerson('Ali'),
+      WidgetPerson('Veli', '19A'),
+      WidgetPerson('Umut', '16B'),
+      WidgetPerson('Zeki', '7A'),
+    ]);
     expect(d.myShift, '16A');
     // Ertesi ay listesi yok.
     expect(days.last.date, DateTime(2027, 1, 1));
@@ -98,16 +110,24 @@ void main() {
     expect(list.first, {
       'd': '2026-12-31',
       'r': true,
-      'n': ['Ayşe Y.', 'Banu 16A'],
-      't': ['Ali', 'Veli 19A', 'Umut 16B'],
-      'a': ['Nur', 'Ayşe D. 4A'],
+      'n': [
+        {'p': 'Ayşe Y.'},
+        {'p': 'Banu', 'c': '16A'},
+        {'p': 'Nur', 'c': '7A'},
+        {'p': 'Ayşe D.', 'c': '4A'},
+      ],
+      't': [
+        {'p': 'Ali'},
+        {'p': 'Veli', 'c': '19A'},
+        {'p': 'Umut', 'c': '16B'},
+        {'p': 'Zeki', 'c': '7A'},
+      ],
     });
     expect(list.last, {
       'd': '2027-01-01',
       'r': false,
-      'n': <String>[],
-      't': <String>[],
-      'a': <String>[],
+      'n': <Object>[],
+      't': <Object>[],
     });
   });
 }

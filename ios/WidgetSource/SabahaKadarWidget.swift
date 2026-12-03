@@ -9,12 +9,19 @@ import WidgetKit
 
 private let appGroup = "group.com.nobet.nobetListesi"
 
+/// Bir kişi: kısa ad (p) ve vardiya kodu (c; 24 ise yok).
+struct WidgetPersonData: Decodable {
+  let p: String
+  let c: String?
+}
+
 struct WidgetDayData: Decodable {
   let d: String
   let r: Bool
-  let n: [String]
-  let t: [String]
-  let a: [String]
+  /// Hemşireler (nöbet, sonra 7A / ek mesai), kendi kodlarıyla.
+  let n: [WidgetPersonData]
+  /// Teknikerler (24, 16A, 16B, sonra 7A / ek mesai).
+  let t: [WidgetPersonData]
   /// Nöbet (24, 16A, 16B…); 7A / ek mesai değil.
   let m: String?
   /// Nöbette değil, gündüz çalışıyor (7A, ek mesai).
@@ -67,9 +74,15 @@ struct DutyProvider: TimelineProvider {
     DutyEntry(
       date: Date(),
       today: WidgetDayData(
-        d: "", r: true, n: ["Ayşe", "Banu"], t: ["Ali"], a: ["Nur"], m: nil, g: nil),
+        d: "", r: true,
+        n: [WidgetPersonData(p: "Ayşe", c: nil), WidgetPersonData(p: "Banu", c: "16A")],
+        t: [WidgetPersonData(p: "Ali", c: nil), WidgetPersonData(p: "Veli", c: "7A")],
+        m: nil, g: nil),
       tomorrow: WidgetDayData(
-        d: "", r: true, n: ["Cemile", "Derya"], t: ["Can"], a: [], m: nil, g: nil),
+        d: "", r: true,
+        n: [WidgetPersonData(p: "Cemile", c: nil), WidgetPersonData(p: "Derya", c: nil)],
+        t: [WidgetPersonData(p: "Can", c: "16B")],
+        m: nil, g: nil),
       selfName: nil, hasData: true)
   }
 
@@ -150,7 +163,7 @@ struct RoleRow: View {
   var icon: String = ""
   var glyph: String? = nil
   let tint: Color
-  let text: String
+  let people: [WidgetPersonData]
   let size: CGFloat
 
   var body: some View {
@@ -168,8 +181,7 @@ struct RoleRow: View {
         }
       }
       .frame(width: size + 6, height: size + 6)
-      Text(text)
-        .font(rounded(size, .semibold))
+      namesText(people, size: size, colored: true)
         .foregroundColor(.white)
         .lineLimit(2)
         .minimumScaleFactor(0.7)
@@ -177,29 +189,45 @@ struct RoleRow: View {
   }
 }
 
-/// Bir günün nöbetçileri: hemşireler, teknikerler, (isteğe bağlı) 7A.
+/// Vardiya kodunun rengi (uygulamadaki liste hapları gibi).
+private func codeColor(_ code: String) -> Color {
+  switch code {
+  case "16A": return Color(red: 0xC0 / 255, green: 0x9B / 255, blue: 0xFF / 255)
+  case "16B": return Color(red: 0xA8 / 255, green: 0xBC / 255, blue: 0xDB / 255)
+  case "7A": return dayTint
+  default: return Color(red: 0x5E / 255, green: 0xD3 / 255, blue: 0xF3 / 255)
+  }
+}
+
+/// "Ayşe, Banu 16A, Nur 7A": adlar, yanında renkli ve kalın vardiya kodu.
+/// [colored] false ise (kilit ekranı) kod yalnız kalın.
+func namesText(_ people: [WidgetPersonData], size: CGFloat, colored: Bool) -> Text {
+  var out = Text("")
+  for (i, person) in people.enumerated() {
+    if i > 0 { out = out + Text(", ").font(rounded(size, .semibold)) }
+    out = out + Text(person.p).font(rounded(size, .semibold))
+    if let c = person.c {
+      let code = Text(" " + c).font(rounded(size - 2, .heavy))
+      out = out + (colored ? code.foregroundColor(codeColor(c)) : code)
+    }
+  }
+  return out
+}
+
+/// Bir günün çalışanları: hemşireler ve teknikerler kendi satırlarında
+/// (7A ve 16A / 16B kodlarıyla).
 struct DutyList: View {
   let day: WidgetDayData?
   let size: CGFloat
-  let showDayShift: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       if let day = day, day.r {
         if !day.n.isEmpty {
-          RoleRow(
-            icon: "waveform.path.ecg", tint: nurseTint,
-            text: day.n.joined(separator: ", "), size: size)
+          RoleRow(icon: "waveform.path.ecg", tint: nurseTint, people: day.n, size: size)
         }
         if !day.t.isEmpty {
-          RoleRow(
-            glyph: radiationGlyph, tint: techTint,
-            text: day.t.joined(separator: ", "), size: size)
-        }
-        if showDayShift && !day.a.isEmpty {
-          RoleRow(
-            icon: "sun.max.fill", tint: dayTint,
-            text: day.a.joined(separator: ", "), size: size - 2)
+          RoleRow(glyph: radiationGlyph, tint: techTint, people: day.t, size: size)
         }
         if day.n.isEmpty && day.t.isEmpty {
           note("Nöbetçi yok")
@@ -266,7 +294,7 @@ struct DayPanel: View {
             .foregroundColor(dayTint)
         }
       }
-      DutyList(day: day, size: 13, showDayShift: true)
+      DutyList(day: day, size: 13)
       Spacer(minLength: 0)
     }
     .padding(9)
@@ -325,14 +353,14 @@ struct SabahaKadarWidgetView: View {
     var names = Text("")
     if !day.n.isEmpty {
       names = names + Text("  ") + Text(Image(systemName: "waveform.path.ecg"))
-        + Text(" " + day.n.joined(separator: ", "))
+        + Text(" ") + namesText(day.n, size: 12, colored: false)
     }
     if !day.t.isEmpty {
       names = names + Text("  ") + Text(radiationGlyph)
-        + Text(" " + day.t.joined(separator: ", "))
+        + Text(" ") + namesText(day.t, size: 12, colored: false)
     }
     if day.n.isEmpty && day.t.isEmpty { names = Text("  Nöbetçi yok") }
-    return t + names.font(.system(size: 12, weight: .medium))
+    return t + names
   }
 
   @ViewBuilder var content: some View {
@@ -384,7 +412,7 @@ struct SabahaKadarWidgetView: View {
             .foregroundColor(gold)
         }
         todayBadge(entry.today)
-        DutyList(day: entry.today, size: 14, showDayShift: false)
+        DutyList(day: entry.today, size: 14)
         Spacer(minLength: 0)
         if !entry.hasData {
           Text("Uygulamayı bir kez aç").font(rounded(10, .medium)).foregroundColor(.white.opacity(0.7))
@@ -414,7 +442,7 @@ struct SabahaKadarWidgetView: View {
 
   private func names(_ day: WidgetDayData?) -> String {
     guard let day = day, day.r else { return "Liste yok" }
-    let all = day.n + day.t
+    let all = (day.n + day.t).map { $0.c == nil ? $0.p : "\($0.p) \($0.c!)" }
     return all.isEmpty ? "Nöbetçi yok" : all.joined(separator: ", ")
   }
 }
