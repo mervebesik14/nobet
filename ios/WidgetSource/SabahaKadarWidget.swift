@@ -93,66 +93,161 @@ struct DutyProvider: TimelineProvider {
 // MARK: - Görünüm
 
 private let navyTop = Color(red: 0x2C / 255, green: 0x4A / 255, blue: 0x9A / 255)
-private let navyBottom = Color(red: 0x14 / 255, green: 0x26 / 255, blue: 0x59 / 255)
-private let gold = Color(red: 0xF2 / 255, green: 0xC1 / 255, blue: 0x4E / 255)
+private let navyBottom = Color(red: 0x0F / 255, green: 0x1D / 255, blue: 0x47 / 255)
+private let gold = Color(red: 0xF6 / 255, green: 0xC4 / 255, blue: 0x4F / 255)
+private let nurseTint = Color(red: 0x7F / 255, green: 0xA8 / 255, blue: 0xFF / 255)
+private let techTint = Color(red: 0x4F / 255, green: 0xD8 / 255, blue: 0xB8 / 255)
+private let dayTint = Color(red: 0xFF / 255, green: 0xA9 / 255, blue: 0x4D / 255)
 
-private let trDay: DateFormatter = {
+private func trFormatter(_ format: String) -> DateFormatter {
   let f = DateFormatter()
   f.locale = Locale(identifier: "tr_TR")
-  f.dateFormat = "d MMMM EEEE"
+  f.dateFormat = format
   return f
-}()
+}
 
-struct DayBlock: View {
-  let title: String
-  let day: WidgetDayData?
-  let compact: Bool
+private let dayNumber = trFormatter("d")
+private let weekdayName = trFormatter("EEEE")
+private let monthName = trFormatter("MMMM")
+
+private func rounded(_ size: CGFloat, _ weight: Font.Weight) -> Font {
+  .system(size: size, weight: weight, design: .rounded)
+}
+
+/// Büyük gün numarası, yanında gün ve ay adı.
+struct DateHeader: View {
+  let date: Date
+  let big: CGFloat
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(title)
-        .font(.caption2.weight(.bold))
-        .foregroundColor(.white.opacity(0.7))
-        .textCase(.uppercase)
-      if let day = day, day.r {
-        if !day.n.isEmpty {
-          line(day.n.joined(separator: ", "), icon: "cross.case.fill")
-        }
-        if !day.t.isEmpty {
-          line(day.t.joined(separator: ", "), icon: "waveform.path.ecg")
-        }
-        if !day.a.isEmpty && !compact {
-          line("7A: " + day.a.joined(separator: ", "), icon: "sun.max.fill")
-        }
-        if day.n.isEmpty && day.t.isEmpty {
-          Text("Nöbetçi yok").font(.caption).foregroundColor(.white.opacity(0.8))
-        }
-      } else {
-        Text("Liste yok").font(.caption).foregroundColor(.white.opacity(0.8))
+    HStack(alignment: .center, spacing: 6) {
+      Text(dayNumber.string(from: date))
+        .font(rounded(big, .bold))
+        .foregroundColor(.white)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(weekdayName.string(from: date))
+          .font(rounded(13, .semibold))
+          .foregroundColor(.white)
+        Text(monthName.string(from: date))
+          .font(rounded(12, .medium))
+          .foregroundColor(.white.opacity(0.6))
       }
-    }
-  }
-
-  private func line(_ text: String, icon: String) -> some View {
-    HStack(alignment: .top, spacing: 4) {
-      Image(systemName: icon).font(.system(size: 9)).foregroundColor(.white.opacity(0.7))
-        .padding(.top, 2)
-      Text(text).font(.caption.weight(.semibold)).foregroundColor(.white)
-        .lineLimit(compact ? 2 : 3)
-        .minimumScaleFactor(0.8)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
     }
   }
 }
 
-struct MeBadge: View {
-  let shift: String
+/// Renkli daire içinde rol simgesi ve adlar.
+struct RoleRow: View {
+  let icon: String
+  let tint: Color
+  let text: String
+  let size: CGFloat
+
   var body: some View {
-    Text("Nöbettesin · \(shift)")
-      .font(.caption2.weight(.heavy))
-      .foregroundColor(navyBottom)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 2)
-      .background(Capsule().fill(gold))
+    HStack(alignment: .center, spacing: 6) {
+      ZStack {
+        Circle().fill(tint.opacity(0.25))
+        Image(systemName: icon)
+          .font(.system(size: size * 0.62, weight: .bold))
+          .foregroundColor(tint)
+      }
+      .frame(width: size + 6, height: size + 6)
+      Text(text)
+        .font(rounded(size, .semibold))
+        .foregroundColor(.white)
+        .lineLimit(2)
+        .minimumScaleFactor(0.7)
+    }
+  }
+}
+
+/// Bir günün nöbetçileri: hemşireler, teknikerler, (isteğe bağlı) 7A.
+struct DutyList: View {
+  let day: WidgetDayData?
+  let size: CGFloat
+  let showDayShift: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      if let day = day, day.r {
+        if !day.n.isEmpty {
+          RoleRow(
+            icon: "cross.case.fill", tint: nurseTint,
+            text: day.n.joined(separator: ", "), size: size)
+        }
+        if !day.t.isEmpty {
+          RoleRow(
+            icon: "waveform.path.ecg", tint: techTint,
+            text: day.t.joined(separator: ", "), size: size)
+        }
+        if showDayShift && !day.a.isEmpty {
+          RoleRow(
+            icon: "sun.max.fill", tint: dayTint,
+            text: day.a.joined(separator: ", "), size: size - 2)
+        }
+        if day.n.isEmpty && day.t.isEmpty {
+          note("Nöbetçi yok")
+        }
+      } else {
+        note("Liste yok")
+      }
+    }
+  }
+
+  private func note(_ text: String) -> some View {
+    Text(text).font(rounded(size - 1, .medium)).foregroundColor(.white.opacity(0.7))
+  }
+}
+
+struct MeBadge: View {
+  let text: String
+  var body: some View {
+    HStack(spacing: 3) {
+      Image(systemName: "star.fill").font(.system(size: 8, weight: .heavy))
+      Text(text).font(rounded(11, .heavy))
+    }
+    .foregroundColor(navyBottom)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 3)
+    .background(Capsule().fill(gold))
+    .lineLimit(1)
+  }
+}
+
+/// Orta boyda Bugün / Yarın paneli.
+struct DayPanel: View {
+  let title: String
+  let day: WidgetDayData?
+  let highlight: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 4) {
+        Text(title)
+          .font(rounded(10, .heavy))
+          .kerning(1.2)
+          .foregroundColor(highlight ? gold : .white.opacity(0.6))
+        if highlight, let m = day?.m {
+          Text("· SEN \(m)")
+            .font(rounded(10, .heavy))
+            .foregroundColor(gold)
+        }
+      }
+      DutyList(day: day, size: 13, showDayShift: true)
+      Spacer(minLength: 0)
+    }
+    .padding(9)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .fill(Color.white.opacity(0.09))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .stroke(highlight ? gold.opacity(0.8) : Color.white.opacity(0.12), lineWidth: 1)
+    )
   }
 }
 
@@ -162,7 +257,13 @@ struct SabahaKadarWidgetView: View {
 
   var body: some View {
     content.containerBackground(for: .widget) {
-      LinearGradient(colors: [navyTop, navyBottom], startPoint: .top, endPoint: .bottom)
+      ZStack(alignment: .topTrailing) {
+        LinearGradient(colors: [navyTop, navyBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Circle()
+          .fill(Color.white.opacity(0.06))
+          .frame(width: 120, height: 120)
+          .offset(x: 40, y: -50)
+      }
     }
   }
 
@@ -184,35 +285,38 @@ struct SabahaKadarWidgetView: View {
         Text(names(entry.today))
       }
     case .systemSmall:
-      VStack(alignment: .leading, spacing: 4) {
-        Text(trDay.string(from: entry.date))
-          .font(.caption2).foregroundColor(.white.opacity(0.8)).lineLimit(1)
-        if let me = entry.today?.m { MeBadge(shift: me) }
-        DayBlock(title: "Bugün", day: entry.today, compact: true)
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top) {
+          DateHeader(date: entry.date, big: 30)
+          Spacer(minLength: 0)
+          Image(systemName: "moon.stars.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundColor(gold)
+        }
+        if let me = entry.today?.m { MeBadge(text: "Nöbettesin · \(me)") }
+        DutyList(day: entry.today, size: 14, showDayShift: false)
         Spacer(minLength: 0)
         if !entry.hasData {
-          Text("Uygulamayı bir kez aç").font(.caption2).foregroundColor(.white.opacity(0.7))
+          Text("Uygulamayı bir kez aç").font(rounded(10, .medium)).foregroundColor(.white.opacity(0.7))
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     default:
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          Text(trDay.string(from: entry.date))
-            .font(.caption.weight(.semibold)).foregroundColor(.white.opacity(0.85))
-          Spacer()
-          if let me = entry.today?.m { MeBadge(shift: me) }
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .center) {
+          DateHeader(date: entry.date, big: 26)
+          Spacer(minLength: 4)
+          if let me = entry.today?.m {
+            MeBadge(text: "Nöbettesin · \(me)")
+          } else {
+            Image(systemName: "moon.stars.fill")
+              .font(.system(size: 14, weight: .semibold))
+              .foregroundColor(gold)
+          }
         }
-        HStack(alignment: .top, spacing: 12) {
-          DayBlock(title: "Bugün", day: entry.today, compact: false)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          DayBlock(title: "Yarın", day: entry.tomorrow, compact: false)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        Spacer(minLength: 0)
-        if let me = entry.tomorrow?.m {
-          Text("Yarın nöbetin var · \(me)")
-            .font(.caption2.weight(.bold)).foregroundColor(gold)
+        HStack(alignment: .top, spacing: 8) {
+          DayPanel(title: "BUGÜN", day: entry.today, highlight: false)
+          DayPanel(title: "YARIN", day: entry.tomorrow, highlight: entry.tomorrow?.m != nil)
         }
       }
     }
