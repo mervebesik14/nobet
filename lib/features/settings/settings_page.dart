@@ -13,6 +13,7 @@ import '../month/recurring_requests_page.dart';
 import '../month/sick_shift_action.dart';
 import 'pair_rules_page.dart';
 import '../people/leave_limits.dart';
+import '../month/unavailable_limit_provider.dart';
 import '../../shared/notification_service.dart';
 import '../../shared/platform_services.dart';
 import '../../shared/widgets/brand_widgets.dart';
@@ -175,6 +176,19 @@ class SettingsPage extends ConsumerWidget {
                     builder: (_) => const RecurringRequestsPage(),
                   ),
                 ),
+              ),
+              _NumberSetting(
+                title: 'Kişi başı en fazla istenmeyen gün',
+                subtitle: ref.watch(unavailableLimitProvider) == 0
+                    ? 'Sınır yok.'
+                    : 'Bir ayda. Aşılınca uyarı çıkar; herkesin isteği eşit '
+                          'ağırlıkta olur.',
+                value: ref.watch(unavailableLimitProvider),
+                min: 0,
+                max: 31,
+                format: (v) => v == 0 ? 'Yok' : '${v.toInt()}',
+                onChanged: (v) =>
+                    ref.read(unavailableLimitProvider.notifier).set(v.toInt()),
               ),
               for (final r in Role.values)
                 _NumberSetting(

@@ -8,6 +8,8 @@ import '../../data/providers.dart';
 import '../../logic/leave_balance.dart';
 import '../../logic/leave_impact.dart';
 import '../../logic/leave_overlap.dart';
+import '../../logic/unavailable_limit.dart';
+import 'unavailable_limit_provider.dart';
 import '../people/leave_limits.dart';
 import '../people/leave_map_page.dart';
 import '../people/people_controller.dart';
@@ -166,6 +168,38 @@ class _UnavailableDaysPageState extends ConsumerState<UnavailableDaysPage>
   }
 }
 
+/// İstenmeyen gün sınırı aşılacakken sorar; "Yine de ekle" ise true.
+Future<bool> _confirmOverLimit(
+  BuildContext context,
+  int count,
+  int limit,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('unavailable-limit'),
+      icon: const Icon(Icons.rule),
+      title: const Text('İstenmeyen gün sınırı'),
+      content: Text(
+        'Bu ay zaten $count istenmeyen gün var; kişi başı sınır $limit. '
+        'Herkesin isteği eşit ağırlıkta olsun diye sınır konmuştu. '
+        'Yine de eklensin mi?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Yine de ekle'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 /// Takvimden tek tek gün seçme sekmesi. [requested] ise sorumlu hemşirenin
 /// nöbet tutacağı günler; değilse istenmeyen günler (+ fazla mesai).
 class _CalendarEditor extends ConsumerWidget {
@@ -201,6 +235,7 @@ class _CalendarEditor extends ConsumerWidget {
     final lastDay = DateTime(plan.year, plan.month, plan.daysInMonth);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final limit = ref.watch(unavailableLimitProvider);
     final mark = requested
         ? scheme.primary
         : preferred
@@ -233,9 +268,21 @@ class _CalendarEditor extends ConsumerWidget {
                     'günlere nöbet yazılır. Seçilmeyen günlerde 24 yazılmaz; '
                     'mesai günlerinde 7A çalışır. '
                     'Seçili: ${selected.length} gün'
-              : 'Nöbet istemediği günlere dokunun. Seçili: ${selected.length} gün',
+              : 'Nöbet istemediği günlere dokunun. Seçili: '
+                    '${UnavailableLimit.counter(selected.length, limit)} gün'
+                    '${limit > 0 ? ' (kişi başı en fazla $limit)' : ''}',
           style: theme.textTheme.bodyMedium,
         ),
+        if (!requested &&
+            !preferred &&
+            UnavailableLimit.exceeds(selected.length, limit)) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Sınır aşıldı: ${selected.length - limit} gün fazla.',
+            key: const ValueKey('unavailable-over'),
+            style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600),
+          ),
+        ],
         const SizedBox(height: 8),
         TableCalendar<void>(
           locale: 'tr_TR',
@@ -247,13 +294,19 @@ class _CalendarEditor extends ConsumerWidget {
           headerVisible: false,
           calendarStyle: const CalendarStyle(outsideDaysVisible: false),
           selectedDayPredicate: (day) => selected.contains(day.day),
-          onDaySelected: (day, _) {
+          onDaySelected: (day, _) async {
             if (plan.isLocked) return;
             if (requested) {
               controller.toggleRequestedShift(person.id, day.day);
             } else if (preferred) {
               controller.togglePreferred(person.id, day.day);
             } else {
+              final adding = !selected.contains(day.day);
+              if (adding &&
+                  UnavailableLimit.wouldExceed(selected.length, limit) &&
+                  !await _confirmOverLimit(context, selected.length, limit)) {
+                return;
+              }
               controller.toggleUnavailable(person.id, day.day);
             }
           },

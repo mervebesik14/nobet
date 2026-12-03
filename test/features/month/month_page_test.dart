@@ -842,6 +842,71 @@ void main() {
     expect(find.text('1 kişinin istekleri eklendi.'), findsOneWidget);
   });
 
+  testWidgets('istenmeyen gün sınırı: takvimde sorulur, satırda ve '
+      'istek önizlemesinde uyarı', (tester) async {
+    await seed(
+      _team,
+      const MonthPlan(
+        year: 2026,
+        month: 10,
+        unavailableDays: {
+          'n1': [1, 2],
+        },
+      ),
+    );
+    await boxes.meta.put('unavailableLimit', 2);
+    await pumpPage(tester);
+    expect(find.text('2 gün istemiyor'), findsOneWidget);
+
+    await tester.tap(find.text('Ayşe'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Seçili: 2/2 gün'), findsOneWidget);
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('unavailable-limit')), findsOneWidget);
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(boxes.monthPlans.get('2026-10')!.unavailableDaysOf('n1'), [1, 2]);
+
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yine de ekle'));
+    await tester.pumpAndSettle();
+    expect(boxes.monthPlans.get('2026-10')!.unavailableDaysOf('n1'), [
+      1,
+      2,
+      12,
+    ]);
+    expect(find.byKey(const ValueKey('unavailable-over')), findsOneWidget);
+    // Çıkarmak sorulmaz.
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('unavailable-limit')), findsNothing);
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yine de ekle'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('3 gün istemiyor (sınır 2, 1 fazla)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('collect-requests')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('requests-input')),
+      'Banu: 3, 5, 7 olmaz\nCemile: 4 olmaz',
+    );
+    await tester.tap(find.text('Oku'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('requests-over-limit')),
+    );
+    expect(
+      find.textContaining('İstenmeyen gün sınırı (2) aşılıyor: Banu 3 gün'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('istek ekran görüntüsünden okunur; ad yoksa kimden sorulur', (
     tester,
   ) async {

@@ -15,6 +15,8 @@ import '../people/people_controller.dart';
 import '../roster/manual_entry_flow.dart';
 import '../roster/roster_flow.dart';
 import '../roster/roster_page.dart';
+import '../../logic/unavailable_limit.dart';
+import 'unavailable_limit_provider.dart';
 import 'month_plan_controller.dart';
 import 'month_reminder_notifications.dart';
 import 'month_open_page.dart';
@@ -237,6 +239,7 @@ class MonthPage extends ConsumerWidget {
                       sickLeaveCount: plan.sickLeaveOf(person.id).length,
                       wantsOvertime: plan.wantsOvertime(person.id),
                       requestedCount: plan.requestedShiftsOf(person.id).length,
+                      unavailableLimit: ref.watch(unavailableLimitProvider),
                     ),
                 ],
               ),
@@ -774,10 +777,14 @@ class _PersonRow extends StatelessWidget {
     this.sickLeaveCount = 0,
     required this.wantsOvertime,
     this.requestedCount = 0,
+    this.unavailableLimit = 0,
   });
 
   final Person person;
   final int unavailableCount;
+
+  /// Kişi başı istenmeyen gün sınırı (0 = yok).
+  final int unavailableLimit;
   final int annualLeaveCount;
   final int radiationLeaveCount;
   final int sickLeaveCount;
@@ -802,7 +809,10 @@ class _PersonRow extends StatelessWidget {
           else
             _StatusLine(
               icon: Icons.cancel_outlined,
-              text: '$unavailableCount gün istemiyor',
+              text: UnavailableLimit.exceeds(unavailableCount, unavailableLimit)
+                  ? '$unavailableCount gün istemiyor (sınır $unavailableLimit, '
+                        '${unavailableCount - unavailableLimit} fazla)'
+                  : '$unavailableCount gün istemiyor',
               color: theme.colorScheme.error,
             ),
           if (requestedCount > 0)
@@ -864,11 +874,13 @@ class _StatusLine extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 4),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

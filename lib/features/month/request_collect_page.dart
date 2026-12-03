@@ -6,12 +6,14 @@ import '../../logic/ocr_text.dart';
 import '../../logic/request_parser.dart';
 import '../../logic/turkish_collation.dart';
 import '../../logic/turkish_dates.dart';
+import '../../logic/unavailable_limit.dart';
 import '../../models/models.dart';
 import '../../shared/platform_services.dart';
 import '../../shared/widgets/brand_widgets.dart';
 import '../people/people_controller.dart';
 import 'month_open_providers.dart';
 import 'month_plan_controller.dart';
+import 'unavailable_limit_provider.dart';
 
 /// İstek toplama: kişilere hazır mesajı gönder, gelen cevapları yapıştır,
 /// okunanları gözden geçirip seçili aya ekle.
@@ -261,6 +263,12 @@ class _RequestCollectPageState extends ConsumerState<RequestCollectPage> {
       for (final p in people)
         if (!result.replied.contains(p.id)) p.name,
     ];
+    final limit = ref.watch(unavailableLimitProvider);
+    final over = UnavailableLimit.afterRequests(
+      ref.watch(monthPlanProvider),
+      result.requests,
+      limit,
+    );
     final noRequest = [
       for (final id in result.replied)
         if (!result.requests.containsKey(id)) name(id),
@@ -296,8 +304,27 @@ class _RequestCollectPageState extends ConsumerState<RequestCollectPage> {
                     if (r.overtime) 'Fazla mesai istiyor',
                   ].join('\n'),
                 ),
+                trailing: over.containsKey(id)
+                    ? Tooltip(
+                        message: 'İstenmeyen gün sınırı aşılıyor',
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          color: theme.colorScheme.error,
+                        ),
+                      )
+                    : null,
               ),
           ],
+        ),
+      if (over.isNotEmpty)
+        _Note(
+          key: const ValueKey('requests-over-limit'),
+          icon: Icons.rule,
+          text:
+              'İstenmeyen gün sınırı ($limit) aşılıyor: '
+              '${over.entries.map((e) => '${name(e.key)} ${e.value} gün').join(', ')}. '
+              'Eklenir ama kişiyle konuşup azaltmasını isteyebilirsin.',
+          color: theme.colorScheme.error,
         ),
       if (noRequest.isNotEmpty)
         _Note(
@@ -338,7 +365,7 @@ class _RequestCollectPageState extends ConsumerState<RequestCollectPage> {
 }
 
 class _Note extends StatelessWidget {
-  const _Note({required this.icon, required this.text, this.color});
+  const _Note({super.key, required this.icon, required this.text, this.color});
 
   final IconData icon;
   final String text;
