@@ -67,6 +67,14 @@ class FakePlatformServices extends PlatformServices {
     return _ocrPage < scanPages.length ? scanPages[_ocrPage++] : const [];
   }
 
+  /// updateHomeWidget ile yazılan son veri.
+  String? homeWidgetJson;
+
+  @override
+  Future<void> updateHomeWidget(String json) async {
+    homeWidgetJson = json;
+  }
+
   final calls = <String>[];
   final sharedFiles = <({String name, String mime, Uint8List bytes})>[];
   Uint8List? lastPdf;

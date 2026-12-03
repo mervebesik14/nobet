@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'data/auto_backup_service.dart';
 import 'data/providers.dart';
 import 'data/weekly_file_backup.dart';
+import 'features/home_widget/home_widget_sync.dart';
 import 'features/month/month_reminder_notifications.dart';
 
 import 'features/settings/shift_reminder_notifications.dart';
@@ -25,6 +26,8 @@ class NobetApp extends ConsumerWidget {
     ref.watch(monthReminderWatcherProvider);
     // Seçilen kişinin nöbetlerinden önceki akşam bildirim.
     ref.watch(shiftReminderWatcherProvider);
+    // Ana ekran widget'ı (iPhone): önümüzdeki günlerin nöbetçileri.
+    ref.watch(homeWidgetWatcherProvider);
     return MaterialApp(
       themeMode: ref.watch(themeModeProvider),
       title: 'Sabaha Kadar',

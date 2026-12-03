@@ -1072,6 +1072,42 @@ final dayShiftsProvider = Provider<Map<int, DayShift>>((ref) {
   );
 });
 
+/// [plan] ayının tüm 7A'ları (sorumlu hemşire planı ve elle yazılanlar),
+/// seçili aydan bağımsız; [settings] ayın yalnız hemşire olup olmadığına
+/// göre uyarlanır.
+List<DayShift> allDayShiftsOf(
+  MonthPlan plan, {
+  required MonthPlanRepository repository,
+  required Iterable<Person> people,
+  required Iterable<Holiday> holidays,
+  required RosterSettings settings,
+}) {
+  final s = effectiveSettings(settings, nurseOnly: plan.showsNursesOnly);
+  final tail = previousMonthTailOf(repository, plan);
+  return [
+    ...DayShiftPlanner.plan(
+      year: plan.year,
+      month: plan.month,
+      assignments: plan.assignments,
+      people: people,
+      holidays: holidays,
+      settings: s,
+      leaveDays: plan.leaveDays,
+      unavailableDays: plan.unavailableDays,
+      previousMonthLastDay: tail.isEmpty ? const {} : tail.last,
+      overrides: plan.dayShiftOverrides,
+    ).values,
+    ...DayShiftPlanner.manual(
+      year: plan.year,
+      month: plan.month,
+      days: plan.techDayShifts,
+      assignments: plan.assignments,
+      holidays: holidays,
+      settings: s,
+    ),
+  ];
+}
+
 /// Bir günün nöbetçileri ve 7A'sı ("Bugün" kartı için).
 typedef DayOverview = ({
   DateTime date,
@@ -1098,32 +1134,14 @@ final todayOverviewProvider = Provider<List<DayOverview>>((ref) {
   final base = ref.watch(rosterSettingsProvider);
   final shiftsByMonth = <String, List<DayShift>>{};
 
-  List<DayShift> dayShiftsOf(MonthPlan plan) => shiftsByMonth[plan.key] ??= () {
-    final settings = effectiveSettings(base, nurseOnly: plan.showsNursesOnly);
-    final tail = previousMonthTailOf(repo, plan);
-    return [
-      ...DayShiftPlanner.plan(
-        year: plan.year,
-        month: plan.month,
-        assignments: plan.assignments,
+  List<DayShift> dayShiftsOf(MonthPlan plan) =>
+      shiftsByMonth[plan.key] ??= allDayShiftsOf(
+        plan,
+        repository: repo,
         people: people,
         holidays: holidays,
-        settings: settings,
-        leaveDays: plan.leaveDays,
-        unavailableDays: plan.unavailableDays,
-        previousMonthLastDay: tail.isEmpty ? const {} : tail.last,
-        overrides: plan.dayShiftOverrides,
-      ).values,
-      ...DayShiftPlanner.manual(
-        year: plan.year,
-        month: plan.month,
-        days: plan.techDayShifts,
-        assignments: plan.assignments,
-        holidays: holidays,
-        settings: settings,
-      ),
-    ];
-  }();
+        settings: base,
+      );
 
   return [
     for (final date in [

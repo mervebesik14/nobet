@@ -105,6 +105,19 @@ class PlatformServices {
     );
   }
 
+  static const _widget = MethodChannel('nobetci/widget');
+
+  /// Ana ekran widget'ının verisini yazar ve widget'ı yeniler (iPhone;
+  /// widget eklenmemişse ya da başka platformda sessizce bir şey yapmaz).
+  Future<void> updateHomeWidget(String json) async {
+    if (!Platform.isIOS) return;
+    try {
+      await _widget.invokeMethod<void>('update', {'json': json});
+    } on MissingPluginException {
+      // Eski sürüm (kanal yok): yok say.
+    }
+  }
+
   static const _ocr = MethodChannel('nobetci/ocr');
 
   /// Görseldeki metni cihaz üstünde okur (iPhone: Apple Vision,

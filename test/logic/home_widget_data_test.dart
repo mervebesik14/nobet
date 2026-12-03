@@ -1,0 +1,107 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nobet_listesi/logic/day_shift_planner.dart';
+import 'package:nobet_listesi/logic/home_widget_data.dart';
+import 'package:nobet_listesi/models/models.dart';
+
+void main() {
+  const people = [
+    Person(id: 'a', name: 'Ayşe Yılmaz', role: Role.nurse),
+    Person(id: 'b', name: 'Banu Kaya', role: Role.nurse),
+    Person(id: 'c', name: 'Ayşe Demir', role: Role.nurse),
+    Person(id: 'n', name: 'Nur', role: Role.nurse),
+    Person(id: 't', name: 'Ali Can', role: Role.radiologyTech),
+    Person(id: 'u', name: 'Umut', role: Role.radiologyTech),
+    Person(id: 'v', name: 'Veli', role: Role.radiologyTech),
+  ];
+
+  final plans = [
+    const MonthPlan(
+      year: 2026,
+      month: 12,
+      assignments: {
+        31: DayAssignment(
+          day: 31,
+          nurseIds: ['a', 'b'],
+          shift16aIds: ['b'],
+          techId: 't',
+          tech16bId: 'u',
+          extraTechIds: ['v'],
+          customShifts: {'v': '19A'},
+          extraShifts: {'c': '4A'},
+        ),
+      },
+    ),
+  ];
+
+  List<DayShift> sevens(MonthPlan plan) => const [
+    DayShift(day: 31, personId: 'n', hours: 7, isSubstitute: false),
+    // Nöbetteki kişinin 7A'sı yazılmaz.
+    DayShift(day: 31, personId: 'a', hours: 7, isSubstitute: false),
+  ];
+
+  test('günler, kodlar, kısa adlar, benim vardiyam', () {
+    final days = HomeWidgetData.build(
+      from: DateTime(2026, 12, 31),
+      plans: plans,
+      people: people,
+      dayShiftsOf: sevens,
+      selfId: 'b',
+      days: 2,
+    );
+    expect(days, hasLength(2));
+    final d = days.first;
+    expect(d.hasRoster, isTrue);
+    expect(d.nurses, ['Ayşe Y.', 'Banu 16A']);
+    expect(d.techs, ['Ali', 'Veli 19A', 'Umut 16B']);
+    expect(d.dayShifts, ['Nur', 'Ayşe D. 4A']);
+    expect(d.myShift, '16A');
+    // Ertesi ay listesi yok.
+    expect(days.last.date, DateTime(2027, 1, 1));
+    expect(days.last.hasRoster, isFalse);
+  });
+
+  test('7A ve ek mesai benim vardiyam olarak', () {
+    List<WidgetDay> f(String id) => HomeWidgetData.build(
+      from: DateTime(2026, 12, 31),
+      plans: plans,
+      people: people,
+      dayShiftsOf: sevens,
+      selfId: id,
+      days: 1,
+    );
+    expect(f('n').single.myShift, '7A');
+    expect(f('c').single.myShift, '4A');
+    expect(f('u').single.myShift, '16B');
+  });
+
+  test('JSON', () {
+    final days = HomeWidgetData.build(
+      from: DateTime(2026, 12, 31),
+      plans: plans,
+      people: people,
+      dayShiftsOf: sevens,
+      days: 2,
+    );
+    final json =
+        jsonDecode(HomeWidgetData.encode(days, selfName: 'Banu Kaya'))
+            as Map<String, Object?>;
+    expect(json['self'], 'Banu');
+    final list = json['days']! as List;
+    expect(list.first, {
+      'd': '2026-12-31',
+      'r': true,
+      'n': ['Ayşe Y.', 'Banu 16A'],
+      't': ['Ali', 'Veli 19A', 'Umut 16B'],
+      'a': ['Nur', 'Ayşe D. 4A'],
+    });
+    expect(list.last, {
+      'd': '2027-01-01',
+      'r': false,
+      'n': <String>[],
+      't': <String>[],
+      'a': <String>[],
+    });
+  });
+}

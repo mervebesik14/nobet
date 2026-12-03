@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import UserNotifications
 import Vision
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -18,6 +19,9 @@ import Vision
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NobetciOcr") {
       OcrPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NobetciWidget") {
+      HomeWidgetPlugin.register(with: registrar)
     }
   }
 }
@@ -78,5 +82,33 @@ class OcrPlugin: NSObject, FlutterPlugin {
         }
       }
     }
+  }
+}
+
+/// Ana ekran widget'ının verisini App Group'a yazar ve widget'ı yeniler.
+/// Widget hedefi ve App Group eklenmemişse veri yalnız uygulamada kalır,
+/// hiçbir şey bozulmaz (bkz. ios/WidgetSource/KURULUM.md).
+class HomeWidgetPlugin: NSObject, FlutterPlugin {
+  static let appGroup = "group.com.nobet.nobetListesi"
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "nobetci/widget", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(HomeWidgetPlugin(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "update",
+      let args = call.arguments as? [String: Any],
+      let json = args["json"] as? String
+    else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    UserDefaults(suiteName: HomeWidgetPlugin.appGroup)?.set(json, forKey: "days")
+    if #available(iOS 14.0, *) {
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+    result(nil)
   }
 }
